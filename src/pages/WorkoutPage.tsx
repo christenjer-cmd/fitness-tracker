@@ -4,6 +4,7 @@ import ExercisePicker from '../components/ExercisePicker';
 import RestTimer from '../components/RestTimer';
 import { CheckIcon, CloseIcon, DumbbellIcon, PlusIcon } from '../components/icons';
 import { LiftIllustration } from '../components/illustrations';
+import WeekSummary from '../components/WeekSummary';
 import { formatDate, formatDuration } from '../utils';
 
 export default function WorkoutPage() {
@@ -40,6 +41,8 @@ export default function WorkoutPage() {
     const lastFinished = workouts.filter((w) => w.finishedAt).slice(0, 3);
     return (
       <div className="animate-fade-in">
+        <WeekSummary />
+
         <div className="card-glow p-6 flex flex-col items-center text-center">
           <LiftIllustration className="w-full max-w-[15rem] h-auto" />
           <h2 className="text-xl font-bold tracking-tight mt-1">Prêt à soulever ?</h2>
@@ -159,7 +162,7 @@ export default function WorkoutPage() {
 
             <div className="space-y-2">
               {we.sets.map((s, i) => (
-                <div key={s.id} className="flex items-center gap-2">
+                <div key={s.id} className={`flex items-center gap-2 transition-opacity ${s.completed ? 'opacity-55' : ''}`}>
                   <span className="text-xs text-slate-600 w-3 tabular-nums shrink-0">{i + 1}</span>
                   <button
                     onClick={() => {
@@ -167,14 +170,14 @@ export default function WorkoutPage() {
                       updateSet(activeWorkout.id, we.id, s.id, { completed: nowCompleted });
                       if (nowCompleted) setRest({ at: Date.now(), exerciseId: we.exerciseId });
                     }}
-                    className={`w-9 h-9 rounded-xl grid place-items-center shrink-0 transition active:scale-90 ${
+                    className={`w-10 h-10 rounded-xl grid place-items-center shrink-0 transition active:scale-90 ${
                       s.completed
                         ? 'bg-accent text-accent-ink shadow-glow'
                         : 'bg-surface-sunken border border-line text-slate-700'
                     }`}
                     aria-label={s.completed ? 'Série validée' : 'Valider la série'}
                   >
-                    <CheckIcon className="w-4 h-4" />
+                    <CheckIcon className="w-5 h-5" />
                   </button>
                   <input
                     type="number"
@@ -184,7 +187,7 @@ export default function WorkoutPage() {
                     onChange={(e) =>
                       updateSet(activeWorkout.id, we.id, s.id, { weightKg: Number(e.target.value) })
                     }
-                    className="field px-2 py-2 text-sm w-16 text-center font-semibold"
+                    className="field px-2 py-2.5 text-base w-[4.25rem] text-center font-bold"
                   />
                   <span className="text-[10px] text-slate-600">KG</span>
                   <input
@@ -195,7 +198,7 @@ export default function WorkoutPage() {
                     onChange={(e) =>
                       updateSet(activeWorkout.id, we.id, s.id, { reps: Number(e.target.value) })
                     }
-                    className="field px-2 py-2 text-sm w-14 text-center font-semibold"
+                    className="field px-2 py-2.5 text-base w-[3.5rem] text-center font-bold"
                   />
                   <span className="text-[10px] text-slate-600">{showRpe ? '' : 'REPS'}</span>
                   {showRpe && (

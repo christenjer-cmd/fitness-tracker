@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useStore } from '../store/useStore';
 import { CardioIcon, RunIcon, TrashIcon } from '../components/icons';
 import { RunIllustration } from '../components/illustrations';
-import { formatDate } from '../utils';
+import { formatDate, heartZone, toLocalISODate } from '../utils';
 import type { RunSport } from '../types';
 
 interface Props {
@@ -39,11 +39,14 @@ export default function ActivityPage({ sport }: Props) {
   const allRuns = useStore((s) => s.runs);
   const addRun = useStore((s) => s.addRun);
   const deleteRun = useStore((s) => s.deleteRun);
+  const maxHeartRate = useStore((s) => s.maxHeartRate);
 
   // Le filtrage reste hors du sélecteur : un nouveau tableau à chaque rendu
   // ferait boucler useSyncExternalStore.
   const runs = useMemo(() => allRuns.filter((r) => r.sport === sport), [allRuns, sport]);
 
+  // Par défaut aujourd'hui, mais rattraper une sortie de la veille doit rester possible.
+  const [date, setDate] = useState(() => toLocalISODate(new Date()));
   const [distance, setDistance] = useState('');
   const [duration, setDuration] = useState('');
   const [heartRate, setHeartRate] = useState('');
@@ -61,7 +64,7 @@ export default function ActivityPage({ sport }: Props) {
   function submit() {
     if (!canSubmit) return;
     addRun({
-      date: new Date().toISOString().slice(0, 10),
+      date,
       distanceKm: d > 0 ? d : 0,
       durationMin: t,
       avgPaceMinPerKm: d > 0 ? t / d : undefined,
@@ -74,6 +77,7 @@ export default function ActivityPage({ sport }: Props) {
     setDuration('');
     setHeartRate('');
     setNotes('');
+    setDate(toLocalISODate(new Date()));
   }
 
   const totalKm = runs.reduce((acc, r) => acc + r.distanceKm, 0);
@@ -88,6 +92,17 @@ export default function ActivityPage({ sport }: Props) {
             <Icon className="w-[18px] h-[18px] text-accent" />
           </span>
           <h2 className="font-bold">{copy.title}</h2>
+        </div>
+
+        <div>
+          <label className="label-micro">Date</label>
+          <input
+            type="date"
+            value={date}
+            max={toLocalISODate(new Date())}
+            onChange={(e) => setDate(e.target.value)}
+            className="field w-full px-3 py-2.5 mt-1 text-sm"
+          />
         </div>
 
         <div className="flex gap-2">
@@ -202,6 +217,18 @@ export default function ActivityPage({ sport }: Props) {
                 </p>
                 {r.notes && <p className="text-xs text-slate-600 mt-0.5 truncate">{r.notes}</p>}
               </div>
+              {(() => {
+                const zone = heartZone(r.avgHeartRate, maxHeartRate);
+                if (!zone) return null;
+                return (
+                  <span
+                    className={`text-[9px] font-semibold px-1.5 py-0.5 rounded border shrink-0 ${zone.tone}`}
+                    title={zone.label}
+                  >
+                    Z{zone.index}
+                  </span>
+                );
+              })()}
               {r.source === 'garmin' && (
                 <span className="text-[9px] uppercase tracking-wider text-accent bg-accent/10 border border-accent/20 px-1.5 py-0.5 rounded shrink-0">
                   Garmin

@@ -37,6 +37,9 @@ interface StoreState {
   restSecondsByExercise: Record<string, number>;
   showRpe: boolean;
   soundEnabled: boolean;
+  /** Sert au calcul des zones d'effort. 220 moins l'âge donne une estimation correcte. */
+  maxHeartRate: number;
+  setMaxHeartRate: (bpm: number) => void;
   setRestSeconds: (exerciseId: string, seconds: number) => void;
   toggleRpe: () => void;
   toggleSound: () => void;
@@ -44,6 +47,12 @@ interface StoreState {
   // Exercises
   addCustomExercise: (ex: Omit<Exercise, 'id' | 'isCustom'>) => Exercise;
   allExercises: () => Exercise[];
+  /** Renomme un exercice personnalisé : tout l'historique suit, l'identifiant ne bouge pas. */
+  renameCustomExercise: (exerciseId: string, name: string) => void;
+  /** Réaffecte les séries de `fromId` vers `intoId` puis supprime l'exercice d'origine. */
+  mergeExercises: (fromId: string, intoId: string) => void;
+  /** Nombre de séances terminées où l'exercice apparaît avec au moins une série. */
+  exerciseUsage: () => { exercise: Exercise; sessions: number; sets: number }[];
 
   // Workouts
   startWorkout: () => WorkoutSession;
@@ -80,6 +89,8 @@ export const useStore = create<StoreState>()(
       restSecondsByExercise: {},
       showRpe: false,
       soundEnabled: true,
+      maxHeartRate: 190,
+      setMaxHeartRate: (bpm) => set({ maxHeartRate: Math.min(230, Math.max(120, Math.round(bpm))) }),
       setRestSeconds: (exerciseId, seconds) => {
         set((state) => ({
           restSecondsByExercise: { ...state.restSecondsByExercise, [exerciseId]: seconds },
@@ -94,6 +105,64 @@ export const useStore = create<StoreState>()(
         return newEx;
       },
       allExercises: () => [...EXERCISES, ...get().customExercises],
+
+      renameCustomExercise: (exerciseId, name) => {
+        const clean = name.trim();
+        if (!clean) return;
+        set((state) => ({
+          customExercises: state.customExercises.map((e) =>
+            e.id === exerciseId ? { ...e, name: clean } : e
+          ),
+        }));
+      },
+
+      mergeExercises: (fromId, intoId) => {
+        if (fromId === intoId) return;
+        set((state) => ({
+          workouts: state.workouts.map((w) => {
+            if (!w.exercises.some((e) => e.exerciseId === fromId)) return w;
+            // Deux blocs du même exercice dans une séance sont refondus en un seul,
+            // en conservant l'ordre des séries.
+            const merged: typeof w.exercises = [];
+            for (const e of w.exercises) {
+              const id = e.exerciseId === fromId ? intoId : e.exerciseId;
+              const previous = merged[merged.length - 1];
+              if (previous && previous.exerciseId === id) {
+                previous.sets = [...previous.sets, ...e.sets];
+                previous.notes = previous.notes ?? e.notes;
+              } else {
+                merged.push({ ...e, exerciseId: id, sets: [...e.sets] });
+              }
+            }
+            return { ...w, exercises: merged };
+          }),
+          // Un exercice du catalogue n'est pas supprimable, seuls les personnalisés le sont.
+          customExercises: state.customExercises.filter((e) => e.id !== fromId),
+        }));
+      },
+
+      exerciseUsage: () => {
+        const byId = new Map(get().allExercises().map((e) => [e.id, e]));
+        const stats = new Map<string, { sessions: number; sets: number }>();
+        for (const w of get().workouts) {
+          if (!w.finishedAt) continue;
+          const seen = new Set<string>();
+          for (const e of w.exercises) {
+            if (e.sets.length === 0) continue;
+            const current = stats.get(e.exerciseId) ?? { sessions: 0, sets: 0 };
+            if (!seen.has(e.exerciseId)) {
+              current.sessions += 1;
+              seen.add(e.exerciseId);
+            }
+            current.sets += e.sets.length;
+            stats.set(e.exerciseId, current);
+          }
+        }
+        return [...stats.entries()]
+          .map(([id, s]) => ({ exercise: byId.get(id), ...s }))
+          .filter((x): x is { exercise: Exercise; sessions: number; sets: number } => !!x.exercise)
+          .sort((a, b) => b.sets - a.sets);
+      },
 
       startWorkout: () => {
         const existing = get().workouts.find((w) => !w.finishedAt);

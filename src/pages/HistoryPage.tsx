@@ -1,5 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import GarminImport from '../components/GarminImport';
+import ExerciseManager from '../components/ExerciseManager';
+import ActivityProgress from '../components/ActivityProgress';
 import { useStore } from '../store/useStore';
 import { ChevronIcon, DumbbellIcon, TrashIcon } from '../components/icons';
 import { ProgressIllustration } from '../components/illustrations';
@@ -17,7 +19,10 @@ export default function HistoryPage() {
   const allExercises = useStore((s) => s.allExercises);
   const exercisesById = Object.fromEntries(allExercises().map((e) => [e.id, e]));
 
-  const [tab, setTab] = useState<'seances' | 'progression'>('seances');
+  const [tab, setTab] = useState<'seances' | 'progression' | 'exercices'>('seances');
+  const [progressScope, setProgressScope] = useState<'muscu' | 'course' | 'cardio'>('muscu');
+  const maxHeartRate = useStore((s) => s.maxHeartRate);
+  const setMaxHeartRate = useStore((s) => s.setMaxHeartRate);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [selectedExercise, setSelectedExercise] = useState<string>('');
   const [metric, setMetric] = useState<'best' | 'volume'>('best');
@@ -84,15 +89,15 @@ export default function HistoryPage() {
   return (
     <div className="space-y-4 animate-fade-in">
       <div className="flex gap-1.5 p-1 bg-surface-sunken border border-line rounded-2xl">
-        {(['seances', 'progression'] as const).map((t) => (
+        {(['seances', 'progression', 'exercices'] as const).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
-            className={`flex-1 py-2 rounded-xl text-sm font-semibold transition ${
+            className={`flex-1 py-2 rounded-xl text-[13px] font-semibold transition ${
               tab === t ? 'bg-surface-raised text-accent shadow-card' : 'text-slate-500'
             }`}
           >
-            {t === 'seances' ? 'Séances' : 'Progression'}
+            {t === 'seances' ? 'Séances' : t === 'progression' ? 'Progression' : 'Exercices'}
           </button>
         ))}
       </div>
@@ -177,6 +182,26 @@ export default function HistoryPage() {
 
       {tab === 'progression' && (
         <div className="space-y-3">
+          <div className="flex gap-1.5">
+            {([
+              ['muscu', 'Musculation'],
+              ['course', 'Course'],
+              ['cardio', 'Cardio'],
+            ] as const).map(([value, label]) => (
+              <button
+                key={value}
+                onClick={() => setProgressScope(value)}
+                className={progressScope === value ? 'chip-on flex-1' : 'chip-off flex-1'}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {progressScope !== 'muscu' && <ActivityProgress sport={progressScope} />}
+
+          {progressScope === 'muscu' && (
+          <>
           <select
             value={selectedExercise}
             onChange={(e) => setSelectedExercise(e.target.value)}
@@ -298,12 +323,34 @@ export default function HistoryPage() {
               </div>
             </>
           )}
+          </>
+          )}
         </div>
       )}
+
+      {tab === 'exercices' && <ExerciseManager />}
 
       <GarminImport />
 
       <div className="pt-2 space-y-2.5">
+        <div className="h-px bg-line" />
+        <p className="label-micro">Fréquence cardiaque maximale</p>
+        <div className="flex items-center gap-3">
+          <input
+            type="number"
+            inputMode="numeric"
+            min={120}
+            max={230}
+            value={maxHeartRate}
+            onChange={(e) => setMaxHeartRate(Number(e.target.value))}
+            className="field w-24 px-3 py-2 text-sm font-semibold text-center"
+          />
+          <p className="text-xs text-slate-500 flex-1">
+            Sert à calculer les zones d'effort. En l'absence de test, 220 moins ton âge donne
+            une estimation convenable.
+          </p>
+        </div>
+
         <div className="h-px bg-line" />
         <p className="label-micro">Sauvegarde des données</p>
         <div className="flex gap-2">
