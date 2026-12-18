@@ -27,7 +27,7 @@ const DURATION_MIN = 60;
 
 const warnings = [];
 function warn(where, message) {
-  warnings.push(`${where} — ${message}`);
+  warnings.push(`${where} : ${message}`);
 }
 
 // ---------------------------------------------------------------------------
