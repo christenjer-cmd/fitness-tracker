@@ -6,6 +6,9 @@ import { CheckIcon, CloseIcon, DumbbellIcon, PlusIcon } from '../components/icon
 import { LiftIllustration } from '../components/illustrations';
 import WeekSummary from '../components/WeekSummary';
 import { formatDate, formatDuration } from '../utils';
+import { progressionFor, templateRange } from '../coach/strength';
+import { currentPhase, todayISO } from '../coach/plan';
+import { useCoachStore } from '../store/useCoachStore';
 
 export default function WorkoutPage() {
   const activeWorkout = useStore((s) => s.getActiveWorkout());
@@ -26,6 +29,8 @@ export default function WorkoutPage() {
   const soundEnabled = useStore((s) => s.soundEnabled);
   const toggleSound = useStore((s) => s.toggleSound);
   const exercisesById = Object.fromEntries(allExercises().map((e) => [e.id, e]));
+  const profile = useCoachStore((s) => s.profile);
+  const inReprise = profile ? currentPhase(profile, todayISO()).week <= 2 : false;
 
   const [pickerOpen, setPickerOpen] = useState(false);
   const [rest, setRest] = useState<{ at: number; exerciseId: string } | null>(null);
@@ -140,6 +145,9 @@ export default function WorkoutPage() {
       {activeWorkout.exercises.map((we) => {
         const ex = exercisesById[we.exerciseId];
         const prev = lastPerformance(we.exerciseId);
+        // Séance du programme : on rappelle la fourchette et la progression visée.
+        const range = templateRange(activeWorkout.templateId, we.exerciseId);
+        const hint = range ? progressionFor(range, prev?.sets, ex?.equipment) : undefined;
         return (
           <div key={we.id} className="card p-4 animate-fade-up">
             <div className="flex items-start justify-between gap-2 mb-1">
@@ -154,9 +162,17 @@ export default function WorkoutPage() {
             </div>
 
             {prev && (
-              <p className="text-xs text-slate-500 mb-3">
+              <p className={`text-xs text-slate-500 ${hint ? 'mb-1' : 'mb-3'}`}>
                 <span className="text-slate-600">Dernière fois · </span>
                 {prev.sets.map((s) => `${s.weightKg}×${s.reps}`).join(' · ')}
+              </p>
+            )}
+            {hint && range && (
+              <p className={`text-xs mb-3 ${hint.kind === 'charge' && !inReprise ? 'text-accent' : 'text-slate-400'}`}>
+                <span className="text-slate-600">Fourchette {range} · </span>
+                {inReprise
+                  ? 'Reprise : garde 3 répétitions en réserve, la charge montera à partir de la semaine 3.'
+                  : hint.message}
               </p>
             )}
 

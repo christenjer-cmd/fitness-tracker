@@ -2,7 +2,9 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type {
   CalorieAdjustment,
+  DailyMetrics,
   DayHabits,
+  DietBreak,
   Food,
   FoodLogEntry,
   MealTemplate,
@@ -11,6 +13,13 @@ import type {
   WeightEntry,
 } from '../types/coach';
 import { FOODS } from '../data/foods';
+import { toLocalISODate } from '../utils';
+
+function shiftDate(iso: string, days: number): string {
+  const d = new Date(`${iso}T12:00:00`);
+  d.setDate(d.getDate() + days);
+  return toLocalISODate(d);
+}
 
 function uid() {
   return crypto.randomUUID();
@@ -32,9 +41,19 @@ export interface CoachData {
   customFoods: Food[];
   mealTemplates: MealTemplate[];
   habits: Record<string, DayHabits>;
+  /** Pas, sommeil et poids de la montre, par date. */
+  daily: Record<string, DailyMetrics>;
+  dietBreaks: DietBreak[];
 }
 
 interface CoachState extends CoachData {
+  /** Date de la dernière sauvegarde exportée, AAAA-MM-JJ. */
+  lastBackupAt?: string;
+  /** Rappel de sauvegarde masqué jusqu'à cette date incluse. */
+  backupSnoozedUntil?: string;
+  /** Dernier bilan mensuel refermé sur l'accueil (1 pour le premier mois). */
+  monthlySeen: number;
+
   saveProfile: (profile: Profile) => void;
   resetPlan: () => void;
 
@@ -54,7 +73,16 @@ interface CoachState extends CoachData {
   saveMealTemplate: (name: string, items: FoodLogEntry[]) => void;
   deleteMealTemplate: (id: string) => void;
 
-  setHabit: (date: string, key: keyof DayHabits, value: boolean) => void;
+  setHabit: <K extends keyof DayHabits>(date: string, key: K, value: DayHabits[K]) => void;
+
+  /** Fusionne les mesures de la montre ; renvoie le nombre de pesées ajoutées. */
+  ingestDaily: (rows: DailyMetrics[]) => { days: number; weights: number };
+  startDietBreak: (start: string, weeks: number) => void;
+  endDietBreak: (today: string) => void;
+
+  markBackup: (date: string) => void;
+  snoozeBackup: (until: string) => void;
+  setMonthlySeen: (month: number) => void;
 }
 
 export const COACH_DATA_KEYS: (keyof CoachData)[] = [
@@ -66,6 +94,8 @@ export const COACH_DATA_KEYS: (keyof CoachData)[] = [
   'customFoods',
   'mealTemplates',
   'habits',
+  'daily',
+  'dietBreaks',
 ];
 
 export const useCoachStore = create<CoachState>()(
@@ -79,6 +109,11 @@ export const useCoachStore = create<CoachState>()(
       customFoods: [],
       mealTemplates: [],
       habits: {},
+      daily: {},
+      dietBreaks: [],
+      lastBackupAt: undefined,
+      backupSnoozedUntil: undefined,
+      monthlySeen: 0,
 
       saveProfile: (profile) => {
         const isNew = !get().profile;
@@ -136,6 +171,49 @@ export const useCoachStore = create<CoachState>()(
         set((state) => ({
           habits: { ...state.habits, [date]: { ...state.habits[date], [key]: value } },
         })),
+
+      ingestDaily: (rows) => {
+        const state = get();
+        const daily = { ...state.daily };
+        let days = 0;
+        let weights = state.weights;
+        let added = 0;
+        const known = new Set(state.weights.map((w) => w.date));
+        for (const row of rows) {
+          const before = daily[row.date];
+          const merged = { ...before, ...row };
+          if (JSON.stringify(before) !== JSON.stringify(merged)) days += 1;
+          daily[row.date] = merged;
+          // Une pesée saisie à la main reste prioritaire sur celle de la balance.
+          if (row.weightKg !== undefined && !known.has(row.date)) {
+            weights = upsertByDate(weights, { date: row.date, kg: row.weightKg });
+            known.add(row.date);
+            added += 1;
+          }
+        }
+        if (days > 0 || added > 0) set({ daily, weights });
+        return { days, weights: added };
+      },
+      startDietBreak: (start, weeks) => {
+        const endIso = shiftDate(start, weeks * 7 - 1);
+        set((state) => ({
+          dietBreaks: [...state.dietBreaks.filter((b) => b.end < start), { start, end: endIso }],
+        }));
+      },
+      // Terminer la pause aujourd'hui : elle s'arrête hier, la sèche reprend ce jour.
+      endDietBreak: (today) =>
+        set((state) => ({
+          dietBreaks: state.dietBreaks
+            .map((b) => {
+              if (!(b.start <= today && b.end >= today)) return b;
+              return { ...b, end: shiftDate(today, -1) };
+            })
+            .filter((b) => b.end >= b.start),
+        })),
+
+      markBackup: (date) => set({ lastBackupAt: date, backupSnoozedUntil: undefined }),
+      snoozeBackup: (until) => set({ backupSnoozedUntil: until }),
+      setMonthlySeen: (month) => set({ monthlySeen: month }),
     }),
     { name: 'fitness-coach-storage', version: 1 }
   )

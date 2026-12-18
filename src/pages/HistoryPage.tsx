@@ -1,9 +1,11 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import GarminImport from '../components/GarminImport';
 import ExerciseManager from '../components/ExerciseManager';
 import ActivityProgress from '../components/ActivityProgress';
 import { useStore } from '../store/useStore';
-import { COACH_DATA_KEYS, useCoachStore } from '../store/useCoachStore';
+import { useCoachStore } from '../store/useCoachStore';
+import { exportBackup, isStoragePersisted, restoreBackup } from '../backup';
+import { formatShort } from '../coach/plan';
 import { ChevronIcon, DumbbellIcon, TrashIcon } from '../components/icons';
 import { ProgressIllustration } from '../components/illustrations';
 import { formatDate, formatDuration } from '../utils';
@@ -14,7 +16,6 @@ export default function HistoryPage() {
   const allWorkouts = useStore((s) => s.workouts);
   const workouts = useMemo(() => allWorkouts.filter((w) => w.finishedAt), [allWorkouts]);
   const runs = useStore((s) => s.runs);
-  const customExercises = useStore((s) => s.customExercises);
   const deleteWorkout = useStore((s) => s.deleteWorkout);
   const repeatWorkout = useStore((s) => s.repeatWorkout);
   const allExercises = useStore((s) => s.allExercises);
@@ -26,6 +27,13 @@ export default function HistoryPage() {
   const setMaxHeartRate = useStore((s) => s.setMaxHeartRate);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [selectedExercise, setSelectedExercise] = useState<string>('');
+  const lastBackupAt = useCoachStore((s) => s.lastBackupAt);
+  const [includePhotos, setIncludePhotos] = useState(true);
+  const [backupNote, setBackupNote] = useState<string | null>(null);
+  const [persisted, setPersisted] = useState<boolean | undefined>(undefined);
+  useEffect(() => {
+    isStoragePersisted().then(setPersisted);
+  }, []);
   const [metric, setMetric] = useState<'best' | 'volume'>('best');
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -52,43 +60,24 @@ export default function HistoryPage() {
       .sort((a, b) => (a.date < b.date ? -1 : 1));
   }, [workouts, selectedExercise]);
 
-  function exportData() {
-    const data = {
-      exportedAt: new Date().toISOString(),
-      workouts: useStore.getState().workouts,
-      runs: useStore.getState().runs,
-      customExercises,
-      // Profil, pesées, repas et habitudes du coach.
-      coach: Object.fromEntries(COACH_DATA_KEYS.map((k) => [k, useCoachStore.getState()[k]])),
-    };
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `fitness-tracker-${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+  async function exportData() {
+    const outcome = await exportBackup(includePhotos);
+    if (outcome !== 'annule') setBackupNote('Sauvegarde créée. Range-la dans Fichiers, iCloud ou Drive.');
   }
 
   function importData(file: File) {
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
-        const data = JSON.parse(String(reader.result));
-        if (!Array.isArray(data.workouts)) throw new Error('format invalide');
-        if (!window.confirm('Remplacer toutes les données actuelles par cette sauvegarde ?')) return;
-        useStore.setState({
-          workouts: data.workouts,
-          runs: data.runs ?? [],
-          customExercises: data.customExercises ?? [],
-        });
-        // Les sauvegardes antérieures au coach n'ont pas cette clé : on n'y touche pas.
-        if (data.coach && typeof data.coach === 'object') {
-          const patch = Object.fromEntries(
-            COACH_DATA_KEYS.filter((k) => k in data.coach).map((k) => [k, data.coach[k]])
-          );
-          useCoachStore.setState(patch);
-        }
+        JSON.parse(String(reader.result));
+      } catch {
+        alert('Fichier de sauvegarde invalide.');
+        return;
+      }
+      if (!window.confirm('Remplacer toutes les données actuelles par cette sauvegarde ?')) return;
+      try {
+        const { photos } = await restoreBackup(String(reader.result));
+        setBackupNote(`Sauvegarde restaurée${photos > 0 ? `, avec ${photos} photo${photos > 1 ? 's' : ''}` : ''}.`);
       } catch {
         alert('Fichier de sauvegarde invalide.');
       }
@@ -363,9 +352,34 @@ export default function HistoryPage() {
 
         <div className="h-px bg-line" />
         <p className="label-micro">Sauvegarde des données</p>
+        <p className="text-xs text-slate-400 leading-relaxed">
+          Tout reste sur ce téléphone. Une sauvegarde par semaine évite de tout perdre en cas de
+          changement d’appareil.{' '}
+          {lastBackupAt ? (
+            <span className="text-slate-300">Dernière sauvegarde le {formatShort(lastBackupAt)}.</span>
+          ) : (
+            <span className="text-amber-300">Aucune sauvegarde pour l’instant.</span>
+          )}
+        </p>
+        <p className={`text-xs ${persisted ? 'text-accent' : 'text-slate-500'}`}>
+          {persisted === true
+            ? 'Stockage protégé : le navigateur ne videra pas les données pour faire de la place.'
+            : persisted === false
+              ? 'Stockage non protégé : ajoute l’app à l’écran d’accueil pour que le navigateur la garde.'
+              : 'Protection du stockage inconnue sur ce navigateur.'}
+        </p>
+        <label className="flex items-center gap-2 text-xs text-slate-300">
+          <input
+            type="checkbox"
+            checked={includePhotos}
+            onChange={(e) => setIncludePhotos(e.target.checked)}
+            className="accent-accent w-4 h-4"
+          />
+          Inclure les photos de progression (fichier plus lourd)
+        </label>
         <div className="flex gap-2">
           <button onClick={exportData} className="btn-soft flex-1 text-sm py-2.5">
-            Exporter (JSON)
+            Sauvegarder
           </button>
           <button
             onClick={() => fileInput.current?.click()}
@@ -385,6 +399,7 @@ export default function HistoryPage() {
             }}
           />
         </div>
+        {backupNote && <p className="text-xs text-accent">{backupNote}</p>}
         <p className="text-xs text-slate-600">
           {runs.length} courses · {workouts.length} séances enregistrées
         </p>

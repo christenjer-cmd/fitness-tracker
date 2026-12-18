@@ -1,9 +1,13 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import type { CoachSummary } from '../../coach/useCoach';
-import { addDays, daysBetween, DAY_LABELS, formatKg, weekdayIndex } from '../../coach/plan';
+import { addDays, daysBetween, DAY_LABELS, formatKg, formatShort, weekdayIndex } from '../../coach/plan';
 import { coachMessage, SUCCESS_SCORE, type Pillar, type PillarId } from '../../coach/motivation';
 import { defaultReps, nextTemplate, setsForWeek } from '../../coach/program';
+import { progressionFor } from '../../coach/strength';
+import { completedMonths, monthlyReview } from '../../coach/monthly';
+import { exportBackup } from '../../backup';
+import MonthlyCard from './MonthlyCard';
 import { tipOfTheDay } from '../../coach/tips';
 import { useCoachStore } from '../../store/useCoachStore';
 import { useStore } from '../../store/useStore';
@@ -17,13 +21,19 @@ import {
   FlameIcon,
   GlassOffIcon,
   MoonIcon,
+  PauseIcon,
+  PillIcon,
   RunIcon,
   ScaleIcon,
+  ShieldIcon,
 } from '../icons';
 
 interface Props {
   coach: CoachSummary;
 }
+
+export type CoachTab = 'jour' | 'progres' | 'plan';
+type GoTo = (tab: CoachTab, anchor?: string) => void;
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -103,6 +113,82 @@ function ScoreRing({ score, size = 36 }: { score: number; size?: number }) {
   );
 }
 
+const FEEL_SCALES = {
+  faim: { label: 'Faim', low: 'aucune', high: 'affamé' },
+  energie: { label: 'Énergie', low: 'épuisé', high: 'au top' },
+} as const;
+
+function FeelRow({ date }: { date: string }) {
+  const habits = useCoachStore((s) => s.habits[date]);
+  const setHabit = useCoachStore((s) => s.setHabit);
+  return (
+    <div className="mt-3 bg-black/20 border border-white/[0.05] rounded-xl px-3 py-2.5 space-y-2">
+      <p className="label-micro">Ressenti du jour</p>
+      {(Object.keys(FEEL_SCALES) as (keyof typeof FEEL_SCALES)[]).map((key) => {
+        const scale = FEEL_SCALES[key];
+        const value = habits?.[key];
+        return (
+          <div key={key} className="flex items-center gap-2">
+            <span className="text-xs text-slate-300 w-14 shrink-0">{scale.label}</span>
+            <div className="flex gap-1 flex-1" role="radiogroup" aria-label={`${scale.label}, de 1 (${scale.low}) à 5 (${scale.high})`}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button
+                  key={n}
+                  role="radio"
+                  aria-checked={value === n}
+                  onClick={() => setHabit(date, key, value === n ? undefined : n)}
+                  className={`flex-1 h-8 rounded-lg text-xs font-semibold tabular-nums transition ${
+                    value === n
+                      ? 'bg-cyan/20 text-cyan-soft border border-cyan/40'
+                      : 'bg-white/[0.03] text-slate-500 border border-white/[0.06]'
+                  }`}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+      <p className="text-[11px] text-slate-600">
+        1 = {FEEL_SCALES.faim.low} ou {FEEL_SCALES.energie.low}, 5 = {FEEL_SCALES.faim.high} ou{' '}
+        {FEEL_SCALES.energie.high}. Si la faim reste forte ou l’énergie basse une semaine, le bilan adapte le plan.
+      </p>
+    </div>
+  );
+}
+
+function CreatineRow({ date }: { date: string }) {
+  const taken = useCoachStore((s) => !!s.habits[date]?.creatine);
+  const setHabit = useCoachStore((s) => s.setHabit);
+  return (
+    <button
+      onClick={() => setHabit(date, 'creatine', !taken)}
+      className="w-full mt-1.5 flex items-center gap-3 px-2.5 py-2 rounded-xl border border-dashed border-white/[0.08] active:scale-[0.99] transition"
+      aria-pressed={taken}
+    >
+      <span
+        className={`w-8 h-8 rounded-lg grid place-items-center shrink-0 ${
+          taken ? 'bg-cyan/15 text-cyan-soft' : 'bg-white/[0.04] text-slate-500'
+        }`}
+      >
+        <PillIcon className="w-4 h-4" />
+      </span>
+      <span className="min-w-0 flex-1 text-left">
+        <span className="block text-sm font-semibold">Créatine <span className="text-[10px] font-normal text-slate-500">bonus, hors score</span></span>
+        <span className="block text-xs text-slate-500 truncate">3 à 5 g, à n’importe quelle heure</span>
+      </span>
+      <span
+        className={`w-6 h-6 rounded-full grid place-items-center shrink-0 border ${
+          taken ? 'bg-cyan border-cyan text-ink' : 'border-white/15 text-transparent'
+        }`}
+      >
+        <CheckIcon className="w-3.5 h-3.5" />
+      </span>
+    </button>
+  );
+}
+
 function DayCard({ coach }: Props) {
   const setHabit = useCoachStore((s) => s.setHabit);
   const [selected, setSelected] = useState(coach.today);
@@ -176,7 +262,12 @@ function DayCard({ coach }: Props) {
                 <Icon className="w-4 h-4" />
               </span>
               <span className="min-w-0 flex-1 text-left">
-                <span className="block text-sm font-semibold">{p.label}</span>
+                <span className="block text-sm font-semibold">
+                  {p.label}
+                  {p.fromWatch && (
+                    <span className="ml-1.5 text-[10px] font-normal text-cyan-soft">validé par la montre</span>
+                  )}
+                </span>
                 <span className="block text-xs text-slate-500 truncate">{p.detail}</span>
               </span>
               <span
@@ -213,10 +304,12 @@ function DayCard({ coach }: Props) {
           );
         })}
       </div>
+      {coach.profile.creatine && <CreatineRow date={selected} />}
       <p className="text-[11px] text-slate-600 mt-2.5">
-        Protéines, calories et séances se cochent seules. Une journée est réussie à 4 piliers sur 5 :
-        viser la perfection fait abandonner.
+        Protéines, calories et séances se cochent seules, pas et sommeil aussi avec une montre Garmin. Une
+        journée est réussie à 4 piliers sur 5 : viser la perfection fait abandonner.
       </p>
+      <FeelRow date={selected} />
     </div>
   );
 }
@@ -226,9 +319,24 @@ function NextWorkout({ coach }: Props) {
   const active = useStore((s) => s.getActiveWorkout());
   const startFromTemplate = useStore((s) => s.startWorkoutFromTemplate);
   const allExercises = useStore((s) => s.allExercises);
+  const lastPerformance = useStore((s) => s.lastPerformance);
+  const workouts = useStore((s) => s.workouts);
   const [open, setOpen] = useState(false);
-  const names = Object.fromEntries(allExercises().map((e) => [e.id, e.name]));
+  const exercises = Object.fromEntries(allExercises().map((e) => [e.id, e]));
+  const names = Object.fromEntries(Object.values(exercises).map((e) => [e.id, e.name]));
   const template = nextTemplate(coach.lastTemplateId);
+  // Double progression : charge et répétitions visées, d'après la dernière fois.
+  const plan = useMemo(
+    () =>
+      Object.fromEntries(
+        template.exercises.map((e) => [
+          e.exerciseId,
+          progressionFor(e.reps, lastPerformance(e.exerciseId)?.sets, exercises[e.exerciseId]?.equipment),
+        ])
+      ),
+    // workouts change quand une séance se termine : la progression suit.
+    [template, workouts]
+  );
   const week = coach.phase.week;
   const planned = coach.profile.trainingDays.length;
   const done = coach.sessionsThisWeek;
@@ -251,11 +359,18 @@ function NextWorkout({ coach }: Props) {
   function start() {
     startFromTemplate(
       template.id,
-      template.exercises.map((e) => ({
-        exerciseId: e.exerciseId,
-        sets: setsForWeek(e, week),
-        reps: defaultReps(e.reps),
-      }))
+      template.exercises.map((e) => {
+        const p = plan[e.exerciseId];
+        // En reprise, pas de montée de charge : on garde la marge de 3 répétitions.
+        const progress = week > 2 && (p.kind === 'charge' || p.kind === 'reps');
+        return {
+          exerciseId: e.exerciseId,
+          sets: setsForWeek(e, week),
+          reps: defaultReps(e.reps),
+          weightKg: progress ? p.weightKg : undefined,
+          targetReps: progress ? p.targetReps : undefined,
+        };
+      })
     );
     navigate('/seance');
   }
@@ -292,7 +407,7 @@ function NextWorkout({ coach }: Props) {
       <p className="text-xs text-slate-400 mt-3 leading-relaxed">
         {week <= 2
           ? 'Reprise : 2 séries par exercice, garde 3 répétitions en réserve. On réhabitue le corps.'
-          : 'Garde 1 à 2 répétitions en réserve. Haut de la fourchette atteint sur toutes les séries : ajoute du poids la fois suivante.'}
+          : 'Garde 1 à 2 répétitions en réserve. Charges et répétitions sont préremplies : le coach monte le poids dès que le haut de la fourchette est atteint partout.'}
       </p>
 
       {open && (
@@ -305,6 +420,15 @@ function NextWorkout({ coach }: Props) {
                   {setsForWeek(e, week)} × {e.reps}
                 </span>
               </div>
+              {week > 2 && plan[e.exerciseId]?.kind !== 'nouveau' && (
+                <p
+                  className={`text-[11px] mt-0.5 ${
+                    plan[e.exerciseId]?.kind === 'charge' ? 'text-accent' : 'text-slate-400'
+                  }`}
+                >
+                  {plan[e.exerciseId]?.message}
+                </p>
+              )}
               {e.note && <p className="text-[11px] text-slate-500 mt-0.5">{e.note}</p>}
             </li>
           ))}
@@ -375,6 +499,107 @@ function QuickWeight({ coach }: Props) {
   );
 }
 
+function DietBreakBanner({ coach }: Props) {
+  const endDietBreak = useCoachStore((s) => s.endDietBreak);
+  if (!coach.dietBreak) return null;
+  return (
+    <div className="card p-4 flex gap-3 border-cyan/25">
+      <span className="w-9 h-9 rounded-xl grid place-items-center bg-cyan/10 border border-cyan/20 shrink-0">
+        <PauseIcon className="w-[18px] h-[18px] text-cyan-soft" />
+      </span>
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-semibold">Pause diète jusqu’au {formatShort(coach.dietBreak.end)}</p>
+        <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+          Cible à maintenance : {coach.targets.kcal.toLocaleString('fr-CH')} kcal. Garde les protéines et les
+          séances. Le kilo qui revient est de l’eau, il repartira.
+        </p>
+        <button
+          onClick={() => {
+            if (window.confirm('Reprendre le déficit dès aujourd’hui ?')) endDietBreak(coach.today);
+          }}
+          className="text-xs text-cyan-soft font-semibold mt-2"
+        >
+          Reprendre le déficit maintenant
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function MonthlyHighlight({ coach, goTo }: Props & { goTo: GoTo }) {
+  const monthlySeen = useCoachStore((s) => s.monthlySeen);
+  const setMonthlySeen = useCoachStore((s) => s.setMonthlySeen);
+  const weights = useCoachStore((s) => s.weights);
+  const waist = useCoachStore((s) => s.waist);
+  const workouts = useStore((s) => s.workouts);
+  const months = completedMonths(coach.profile, coach.today);
+  const review = useMemo(
+    () =>
+      months > monthlySeen
+        ? monthlyReview({ month: months, profile: coach.profile, weights, waist, workouts, scores: coach.scores })
+        : undefined,
+    [months, monthlySeen, coach.profile, weights, waist, workouts, coach.scores]
+  );
+  if (!review) return null;
+  return (
+    <MonthlyCard
+      review={review}
+      onClose={() => setMonthlySeen(months)}
+      onPhoto={() => {
+        setMonthlySeen(months);
+        goTo('progres', 'photos');
+      }}
+    />
+  );
+}
+
+function BackupReminder({ coach }: Props) {
+  const lastBackupAt = useCoachStore((s) => s.lastBackupAt);
+  const snoozedUntil = useCoachStore((s) => s.backupSnoozedUntil);
+  const snooze = useCoachStore((s) => s.snoozeBackup);
+  const [busy, setBusy] = useState(false);
+  const started = daysBetween(coach.profile.startDate, coach.today);
+  const since = lastBackupAt ? daysBetween(lastBackupAt, coach.today) : undefined;
+  const due = since === undefined ? started >= 3 : since >= 7;
+  if (!due || (snoozedUntil && snoozedUntil >= coach.today)) return null;
+
+  return (
+    <div className="card p-4 flex gap-3">
+      <span className="w-9 h-9 rounded-xl grid place-items-center bg-amber-400/10 border border-amber-400/25 shrink-0">
+        <ShieldIcon className="w-[18px] h-[18px] text-amber-300" />
+      </span>
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-semibold">
+          {since === undefined ? 'Protège tes données' : `Dernière sauvegarde il y a ${since} jours`}
+        </p>
+        <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+          Tout est stocké sur ce téléphone. Une sauvegarde rangée dans Fichiers, iCloud ou Drive évite de tout
+          perdre en changeant d’appareil.
+        </p>
+        <div className="flex gap-2 mt-3">
+          <button
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              try {
+                await exportBackup(true);
+              } finally {
+                setBusy(false);
+              }
+            }}
+            className="btn-accent-soft flex-1 py-2 text-sm"
+          >
+            {busy ? 'Préparation...' : 'Sauvegarder'}
+          </button>
+          <button onClick={() => snooze(addDays(coach.today, 3))} className="btn-soft px-3 py-2 text-sm">
+            Plus tard
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function TipCard({ today }: { today: string }) {
   const tip = tipOfTheDay(today);
   return (
@@ -391,13 +616,16 @@ function TipCard({ today }: { today: string }) {
   );
 }
 
-export default function TodayTab({ coach }: Props) {
+export default function TodayTab({ coach, goTo }: Props & { goTo: GoTo }) {
   return (
     <div className="space-y-4">
       <Hero coach={coach} />
+      <MonthlyHighlight coach={coach} goTo={goTo} />
+      <DietBreakBanner coach={coach} />
       <NextWorkout coach={coach} />
       <DayCard coach={coach} />
       <QuickWeight coach={coach} />
+      <BackupReminder coach={coach} />
       <TipCard today={coach.today} />
     </div>
   );

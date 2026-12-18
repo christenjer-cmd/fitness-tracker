@@ -4,6 +4,8 @@
 import type {
   ActivityLevel,
   CalorieAdjustment,
+  DayHabits,
+  DietBreak,
   FoodLogEntry,
   Pace,
   Profile,
@@ -12,6 +14,7 @@ import type {
   WeightEntry,
 } from '../types/coach';
 import { toLocalISODate } from '../utils';
+import type { StrengthTrend } from './strength';
 
 export const ACTIVITY_LEVELS: Record<ActivityLevel, { label: string; hint: string; factor: number }> = {
   sedentaire: { label: 'Sédentaire', hint: 'Travail assis, moins de 5 000 pas par jour', factor: 1.2 },
@@ -75,6 +78,13 @@ export interface Targets {
   adjustmentsTotal: number;
   /** Plancher de sécurité atteint : la cible a été relevée. */
   floored: boolean;
+  /** Pause diète en cours : calories à maintenance. */
+  dietBreak: boolean;
+}
+
+/** Pause diète couvrant la date donnée, s'il y en a une. */
+export function activeDietBreak(breaks: DietBreak[], today: string): DietBreak | undefined {
+  return breaks.find((b) => b.start <= today && b.end >= today);
 }
 
 /**
@@ -84,7 +94,8 @@ export interface Targets {
 export function computeTargets(
   profile: Profile,
   currentWeightKg: number,
-  adjustments: CalorieAdjustment[]
+  adjustments: CalorieAdjustment[],
+  options: { dietBreak?: boolean } = {}
 ): Targets {
   const weight = currentWeightKg || profile.startWeightKg;
   const bmr = restingMetabolism(profile.sex, weight, profile.heightCm, profile.age);
@@ -94,7 +105,10 @@ export function computeTargets(
 
   const wantsLoss = profile.targetWeightKg < weight - 0.5;
   // Un déficit de plus d'un quart de la maintenance ronge le muscle et l'adhérence.
-  const deficit = wantsLoss ? Math.min(PACES[profile.pace].deficit, maintenance * 0.25) : 0;
+  // Pendant une pause diète, on mange à maintenance : les ajustements restent,
+  // car ils corrigent l'estimation de la maintenance elle-même.
+  const onBreak = !!options.dietBreak && wantsLoss;
+  const deficit = wantsLoss && !onBreak ? Math.min(PACES[profile.pace].deficit, maintenance * 0.25) : 0;
   const adjustmentsTotal = adjustments.reduce((acc, a) => acc + a.deltaKcal, 0);
 
   const floor = Math.max(bmr, profile.sex === 'homme' ? 1500 : 1200);
@@ -115,7 +129,8 @@ export function computeTargets(
   const fat = Math.round(Math.max((kcal * 0.25) / 9, weight * 0.6));
   const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
 
-  const effectiveDeficit = maintenance - kcal;
+  // Pendant une pause, l'écart restant ne vient que de l'arrondi : on affiche 0.
+  const effectiveDeficit = onBreak ? 0 : maintenance - kcal;
   const weeklyLossKg = Math.max(0, (effectiveDeficit * 7) / KCAL_PER_KG);
 
   return {
@@ -132,6 +147,7 @@ export function computeTargets(
     weeklyLossPct: (weeklyLossKg / weight) * 100,
     adjustmentsTotal,
     floored: raw < floor,
+    dietBreak: onBreak,
   };
 }
 
@@ -218,7 +234,11 @@ export type ReviewStatus =
   | 'trop-lent'
   | 'plancher'
   | 'en-route'
-  | 'maintien';
+  | 'maintien'
+  | 'pause'
+  | 'force'
+  | 'recuperation'
+  | 'fatigue';
 
 export interface WeeklyReview {
   status: ReviewStatus;
@@ -229,11 +249,30 @@ export interface WeeklyReview {
   ratePct?: number;
   avgThisWeek?: number;
   avgLastWeek?: number;
+  /** Proposer une pause diète plutôt qu'un réglage de calories. */
+  suggestBreak?: boolean;
 }
 
 const STEP_KCAL = 150;
 
+/** Faim et énergie moyennes des 7 derniers jours notés (au moins 4). */
+export function wellbeing(habits: Record<string, DayHabits>, today: string) {
+  const faim: number[] = [];
+  const energie: number[] = [];
+  for (let i = 0; i < 7; i++) {
+    const h = habits[addDays(today, -i)];
+    if (h?.faim) faim.push(h.faim);
+    if (h?.energie) energie.push(h.energie);
+  }
+  return {
+    faim: faim.length >= 4 ? average(faim) : undefined,
+    energie: energie.length >= 4 ? average(energie) : undefined,
+  };
+}
+
 const pct = (n: number) => n.toLocaleString('fr-CH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Force : un chiffre après la virgule suffit, l'estimation n'est pas plus précise. */
+const pct1 = (n: number) => n.toLocaleString('fr-CH', { maximumFractionDigits: 1 });
 
 /**
  * Compare les deux dernières semaines de pesées et propose, au besoin, un
@@ -248,9 +287,24 @@ export function weeklyReview(input: {
   adjustments: CalorieAdjustment[];
   targets: Targets;
   today: string;
+  habits?: Record<string, DayHabits>;
+  strength?: StrengthTrend;
+  dietBreaks?: DietBreak[];
 }): WeeklyReview {
   const { profile, weights, waist, foodLog, adjustments, targets, today } = input;
+  const { habits = {}, strength, dietBreaks = [] } = input;
   const elapsed = daysBetween(profile.startDate, today);
+
+  const currentBreak = activeDietBreak(dietBreaks, today);
+  if (currentBreak) {
+    return {
+      status: 'pause',
+      title: `Pause diète jusqu’au ${formatShort(currentBreak.end)}`,
+      message:
+        "Mange à maintenance et garde l'entraînement. Le poids peut remonter de 0,5 à 1 kg : c'est de l'eau et du glycogène, pas du gras. Le bilan reprend une semaine après la pause.",
+    };
+  }
+
   if (elapsed < 14) {
     return {
       status: 'trop-tot',
@@ -295,6 +349,17 @@ export function weeklyReview(input: {
     };
   }
 
+  const lastBreak = [...dietBreaks].sort((a, b) => (a.end < b.end ? -1 : 1)).pop();
+  if (lastBreak && lastBreak.end < today && daysBetween(lastBreak.end, today) <= 7) {
+    return {
+      ...base,
+      status: 'attendre',
+      title: 'Retour de pause : on laisse la balance se recaler',
+      message:
+        "L'eau reprise pendant la pause repart dans les premiers jours. Le bilan redevient fiable une semaine après la reprise du déficit.",
+    };
+  }
+
   if (ratePct > 1) {
     return {
       ...base,
@@ -303,6 +368,52 @@ export function weeklyReview(input: {
       message:
         "Plus de 1 % par semaine, c'est le rythme où le muscle commence à partir avec le gras (Garthe 2011). On remonte un peu les calories pour le protéger.",
       suggestedDelta: STEP_KCAL,
+    };
+  }
+
+  // Force en baisse sur les mouvements de base : premier signe que le déficit
+  // coûte du muscle. On protège le muscle avant de chercher à perdre plus vite.
+  if (strength && strength.changePct <= -5) {
+    const drop = pct1(Math.abs(strength.changePct));
+    if (ratePct >= 0.25) {
+      return {
+        ...base,
+        status: 'force',
+        title: 'Ta force baisse',
+        message: `Tes exercices de base ont perdu ${drop} % en deux semaines. En déficit, c'est le signe que le muscle manque de carburant : on remonte de ${STEP_KCAL} kcal. Vérifie aussi tes protéines et ton sommeil.`,
+        suggestedDelta: STEP_KCAL,
+      };
+    }
+    return {
+      ...base,
+      status: 'recuperation',
+      title: 'Force en baisse, perte lente',
+      message: `Tes exercices de base ont perdu ${drop} % en deux semaines alors que le poids bouge peu. Le problème vient plutôt de la récupération : vise 7 heures de sommeil, et allège une séance si la fatigue s'accumule.`,
+    };
+  }
+
+  // Faim forte ou énergie basse toute la semaine : le déficit devient dur à tenir.
+  const feel = wellbeing(habits, today);
+  const hungry = feel.faim !== undefined && feel.faim >= 4;
+  const drained = feel.energie !== undefined && feel.energie <= 2;
+  if (hungry || drained) {
+    const what = hungry && drained ? 'Faim forte et énergie basse' : hungry ? 'Faim forte' : 'Énergie basse';
+    if (ratePct >= 0.5) {
+      return {
+        ...base,
+        status: 'fatigue',
+        title: `${what} cette semaine`,
+        message: `Tu perds bien (${pct(ratePct)} % par semaine), mais le déficit commence à peser. ${STEP_KCAL} kcal de plus rendent le plan tenable sur la durée, ce qui compte plus que la vitesse.`,
+        suggestedDelta: STEP_KCAL,
+      };
+    }
+    return {
+      ...base,
+      status: 'fatigue',
+      title: `${what} cette semaine`,
+      message:
+        "Plutôt que de serrer encore, fais une pause diète d'une à deux semaines à maintenance. Elle ne fait pas perdre plus de gras, mais elle réduit nettement la faim (Peos 2021).",
+      suggestBreak: true,
     };
   }
 
@@ -362,11 +473,15 @@ export function weeklyReview(input: {
     };
   }
 
+  const stronger =
+    strength && strength.changePct >= 2
+      ? ` Et ta force monte de ${pct1(strength.changePct)} % : c'est la recomposition en action.`
+      : '';
   return {
     ...base,
     status: 'en-route',
     title: 'Pile dans le bon rythme',
-    message: `Tu perds ${pct(ratePct)} % de ton poids par semaine : assez pour fondre, assez lent pour garder et construire du muscle. Ne change rien.`,
+    message: `Tu perds ${pct(ratePct)} % de ton poids par semaine : assez pour fondre, assez lent pour garder et construire du muscle. Ne change rien.${stronger}`,
   };
 }
 

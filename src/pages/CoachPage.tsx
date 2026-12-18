@@ -1,12 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useCoach } from '../coach/useCoach';
 import { useCoachStore } from '../store/useCoachStore';
 import ProfileForm from '../components/coach/ProfileForm';
-import TodayTab from '../components/coach/TodayTab';
+import TodayTab, { type CoachTab } from '../components/coach/TodayTab';
 import ProgressTab from '../components/coach/ProgressTab';
 import PlanTab from '../components/coach/PlanTab';
 
-type Tab = 'jour' | 'progres' | 'plan';
+type Tab = CoachTab;
 
 const TAB_LABELS: Record<Tab, string> = {
   jour: 'Aujourd’hui',
@@ -19,6 +19,23 @@ export default function CoachPage() {
   const coach = useCoach();
   const [tab, setTab] = useState<Tab>('jour');
   const [editing, setEditing] = useState(false);
+  const [anchor, setAnchor] = useState<string | null>(null);
+
+  // Après un changement d'onglet demandé par une carte, on descend jusqu'à la section visée.
+  useEffect(() => {
+    if (!anchor) return;
+    const id = window.setTimeout(() => {
+      document.getElementById(anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setAnchor(null);
+    }, 50);
+    return () => window.clearTimeout(id);
+  }, [anchor, tab]);
+
+  function goTo(next: Tab, target?: string) {
+    setTab(next);
+    if (target) setAnchor(target);
+    else window.scrollTo(0, 0);
+  }
 
   if (!coach || editing) {
     return (
@@ -48,7 +65,7 @@ export default function CoachPage() {
         ))}
       </div>
 
-      {tab === 'jour' && <TodayTab coach={coach} />}
+      {tab === 'jour' && <TodayTab coach={coach} goTo={goTo} />}
       {tab === 'progres' && <ProgressTab coach={coach} />}
       {tab === 'plan' && <PlanTab coach={coach} onEdit={() => setEditing(true)} />}
     </div>

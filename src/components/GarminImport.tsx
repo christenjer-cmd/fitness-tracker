@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useStore } from '../store/useStore';
+import { useCoachStore } from '../store/useCoachStore';
 import { parseGarminFile, type ParsedRun } from '../garmin';
 import { UploadIcon } from './icons';
 import { formatDate } from '../utils';
@@ -20,6 +21,7 @@ export default function GarminImport() {
   const addRuns = useStore((s) => s.addRuns);
   const workouts = useStore((s) => s.workouts);
   const addWorkouts = useStore((s) => s.addWorkouts);
+  const ingestDaily = useCoachStore((s) => s.ingestDaily);
 
   const fileInput = useRef<HTMLInputElement>(null);
   const [candidates, setCandidates] = useState<Candidate[] | null>(null);
@@ -38,11 +40,19 @@ export default function GarminImport() {
     const collectedWorkouts: ImportedWorkout[] = [];
     const collectedErrors: string[] = [];
     const seen = new Set<string>();
+    let dailyDays = 0;
+    let dailyWeights = 0;
 
     for (const file of Array.from(files)) {
       const content = await file.text();
       const result = parseGarminFile(file.name, content);
       collectedErrors.push(...result.errors);
+      // Pas, sommeil et poids n'ont rien à choisir : ils s'ajoutent directement.
+      if (result.daily && result.daily.length > 0) {
+        const merged = ingestDaily(result.daily);
+        dailyDays += merged.days;
+        dailyWeights += merged.weights;
+      }
       for (const run of result.runs) {
         // Un même fichier peut être déposé deux fois dans la sélection.
         if (seen.has(run.externalId)) continue;
@@ -54,7 +64,12 @@ export default function GarminImport() {
         seen.add(workout.externalId);
         collectedWorkouts.push(workout);
       }
-      if (result.runs.length === 0 && result.workouts.length === 0 && result.errors.length === 0) {
+      if (
+        result.runs.length === 0 &&
+        result.workouts.length === 0 &&
+        (result.daily?.length ?? 0) === 0 &&
+        result.errors.length === 0
+      ) {
         collectedErrors.push(`${file.name} : aucune activité trouvée`);
       }
     }
@@ -75,6 +90,13 @@ export default function GarminImport() {
       })
     );
     setErrors(collectedErrors);
+    if (dailyDays > 0 || dailyWeights > 0) {
+      const weighIns =
+        dailyWeights > 0 ? `, ${dailyWeights} pesée${dailyWeights > 1 ? 's' : ''} ajoutée${dailyWeights > 1 ? 's' : ''}` : '';
+      setConfirmation(
+        `Pas et sommeil mis à jour sur ${dailyDays} jour${dailyDays > 1 ? 's' : ''}${weighIns} (onglet Coach).`
+      );
+    }
     setBusy(false);
   }
 
@@ -170,7 +192,7 @@ export default function GarminImport() {
         </ul>
       )}
 
-      {candidates && totalCandidates === 0 && (
+      {candidates && totalCandidates === 0 && !confirmation && (
         <p className="text-sm text-slate-500">Aucune activité détectée dans ce fichier.</p>
       )}
 

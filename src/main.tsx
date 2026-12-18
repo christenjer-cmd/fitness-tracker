@@ -2,7 +2,12 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
+import { requestPersistentStorage } from './backup';
 import './index.css';
+
+// Toutes les données vivent dans le navigateur : on lui demande de ne pas les
+// effacer pour faire de la place. Sans effet si l'API n'existe pas.
+requestPersistentStorage();
 
 // Une PWA installée sert d'abord la version en cache. Sans ceci, après une mise
 // à jour il fallait ouvrir l'app deux fois : la première installait la nouvelle

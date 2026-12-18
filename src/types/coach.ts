@@ -21,6 +21,8 @@ export interface Profile {
   why: string;
   /** Date de début du plan, AAAA-MM-JJ. */
   startDate: string;
+  /** Suivi facultatif de la créatine, hors score du jour. */
+  creatine?: boolean;
 }
 
 export interface WeightEntry {
@@ -64,6 +66,9 @@ export interface Food {
   unit: 'g' | 'ml';
   portion?: { label: string; grams: number };
   isCustom?: boolean;
+  /** Code-barres du produit, pour le retrouver sans réseau au prochain scan. */
+  barcode?: string;
+  brand?: string;
 }
 
 export interface FoodLogEntry {
@@ -92,4 +97,26 @@ export interface DayHabits {
   sommeil?: boolean;
   sansAlcool?: boolean;
   marche?: boolean;
+  creatine?: boolean;
+  /** Faim ressentie, de 1 (aucune) à 5 (affamé). */
+  faim?: number;
+  /** Énergie ressentie, de 1 (épuisé) à 5 (en pleine forme). */
+  energie?: number;
+}
+
+export type BooleanHabit = 'sommeil' | 'sansAlcool' | 'marche' | 'creatine';
+
+/** Mesures quotidiennes de la montre, importées depuis Garmin. */
+export interface DailyMetrics {
+  date: string;
+  steps?: number;
+  sleepMinutes?: number;
+  weightKg?: number;
+}
+
+/** Une à deux semaines à maintenance pour souffler en cours de sèche. */
+export interface DietBreak {
+  start: string;
+  /** Dernier jour inclus. */
+  end: string;
 }

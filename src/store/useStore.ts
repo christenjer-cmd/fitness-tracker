@@ -59,7 +59,7 @@ interface StoreState {
   /** Démarre une séance préremplie d'après le programme du coach. */
   startWorkoutFromTemplate: (
     templateId: string,
-    items: { exerciseId: string; sets: number; reps: number }[]
+    items: { exerciseId: string; sets: number; reps: number; weightKg?: number; targetReps?: number }[]
   ) => WorkoutSession;
   getActiveWorkout: () => WorkoutSession | undefined;
   finishWorkout: (workoutId: string) => void;
@@ -197,10 +197,11 @@ export const useStore = create<StoreState>()(
               exerciseId: item.exerciseId,
               sets: Array.from({ length: item.sets }, (_, i) => {
                 const ref = previous[i] ?? previous[previous.length - 1];
+                // La progression proposée par le coach prime sur la dernière fois.
                 return {
                   id: uid(),
-                  reps: ref?.reps ?? item.reps,
-                  weightKg: ref?.weightKg ?? 0,
+                  reps: item.targetReps ?? ref?.reps ?? item.reps,
+                  weightKg: item.weightKg ?? ref?.weightKg ?? 0,
                   completed: false,
                 };
               }),

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useStore } from '../store/useStore';
+import { useCoachStore } from '../store/useCoachStore';
 import { parseGarminFile } from '../garmin';
 import { CloseIcon, UploadIcon } from './icons';
 
@@ -13,6 +14,7 @@ import { CloseIcon, UploadIcon } from './icons';
 export default function GarminAutoSync() {
   const addRuns = useStore((s) => s.addRuns);
   const addWorkouts = useStore((s) => s.addWorkouts);
+  const ingestDaily = useCoachStore((s) => s.ingestDaily);
   const [summary, setSummary] = useState<string | null>(null);
 
   useEffect(() => {
@@ -42,13 +44,19 @@ export default function GarminAutoSync() {
           }))
         );
         const addedWorkouts = addWorkouts(result.workouts);
+        const daily = ingestDaily(result.daily ?? []);
 
-        if (addedRuns + addedWorkouts === 0) return;
+        if (addedRuns + addedWorkouts === 0 && daily.days === 0) return;
 
         const parts: string[] = [];
         if (addedWorkouts > 0) parts.push(`${addedWorkouts} séance${addedWorkouts > 1 ? 's' : ''}`);
         if (addedRuns > 0) parts.push(`${addedRuns} activité${addedRuns > 1 ? 's' : ''}`);
-        setSummary(`${parts.join(' et ')} récupérée${addedRuns + addedWorkouts > 1 ? 's' : ''}`);
+        const activities =
+          parts.length > 0
+            ? `${parts.join(' et ')} récupérée${addedRuns + addedWorkouts > 1 ? 's' : ''}`
+            : '';
+        const health = daily.days > 0 ? 'pas et sommeil à jour' : '';
+        setSummary([activities, health].filter(Boolean).join(' · '));
       } catch {
         // Hors ligne ou fichier illisible : on reste silencieux, l'app fonctionne
         // parfaitement sans, et la prochaine ouverture retentera.
@@ -59,7 +67,7 @@ export default function GarminAutoSync() {
     return () => {
       cancelled = true;
     };
-  }, [addRuns, addWorkouts]);
+  }, [addRuns, addWorkouts, ingestDaily]);
 
   if (!summary) return null;
 

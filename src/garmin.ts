@@ -2,6 +2,7 @@
 // Formats acceptés : .tcx et .gpx (export d'une activité), .csv (export de la liste d'activités).
 
 import type { ImportedWorkout, RunSport } from './types';
+import type { DailyMetrics } from './types/coach';
 
 export interface ParsedRun {
   externalId: string;
@@ -17,6 +18,8 @@ export interface ParseResult {
   runs: ParsedRun[];
   /** Séances de musculation, présentes uniquement dans les fichiers de synchronisation. */
   workouts: ImportedWorkout[];
+  /** Pas, sommeil et poids par jour, présents uniquement dans les fichiers de synchronisation. */
+  daily?: DailyMetrics[];
   errors: string[];
 }
 
@@ -400,8 +403,25 @@ function parseSyncJson(content: string): ParseResult {
 
   const rawRuns = Array.isArray(data.runs) ? data.runs : [];
   const rawWorkouts = Array.isArray(data.workouts) ? data.workouts : [];
-  if (rawRuns.length === 0 && rawWorkouts.length === 0) {
+  const rawDaily = Array.isArray(data.daily) ? data.daily : [];
+  if (rawRuns.length === 0 && rawWorkouts.length === 0 && rawDaily.length === 0) {
     return { runs: [], workouts: [], errors: ['fichier de synchronisation vide'] };
+  }
+
+  // Bornes larges : on écarte seulement les valeurs manifestement fausses.
+  const daily: DailyMetrics[] = [];
+  for (const entry of rawDaily) {
+    const d = entry as Record<string, unknown>;
+    if (typeof d.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(d.date)) continue;
+    const row: DailyMetrics = { date: d.date };
+    if (isFiniteNumber(d.steps) && d.steps > 0 && d.steps < 150000) row.steps = Math.round(d.steps);
+    if (isFiniteNumber(d.sleepMinutes) && d.sleepMinutes > 0 && d.sleepMinutes < 1200) {
+      row.sleepMinutes = Math.round(d.sleepMinutes);
+    }
+    if (isFiniteNumber(d.weightKg) && d.weightKg > 25 && d.weightKg < 400) row.weightKg = d.weightKg;
+    if (row.steps !== undefined || row.sleepMinutes !== undefined || row.weightKg !== undefined) {
+      daily.push(row);
+    }
   }
 
   const runs: ParsedRun[] = [];
@@ -456,7 +476,7 @@ function parseSyncJson(content: string): ParseResult {
     });
   });
 
-  return { runs, workouts, errors };
+  return { runs, workouts, daily, errors };
 }
 
 /* ---------- point d'entrée ---------- */

@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useCoachStore } from '../../store/useCoachStore';
 import { FOOD_CATEGORY_LABELS } from '../../data/foods';
+import { portionValues } from '../../coach/nutrition';
 import type { Food, FoodCategory, FoodLogEntry, Meal } from '../../types/coach';
-import { CheckIcon, CloseIcon, PlusIcon, SearchIcon, TrashIcon } from '../icons';
+import { BarcodeIcon, CheckIcon, CloseIcon, PlusIcon, SearchIcon, TrashIcon } from '../icons';
+import BarcodeScanner from './BarcodeScanner';
 import { MEAL_LABELS } from './meals';
 
 interface Props {
@@ -37,15 +39,7 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 const fr = (n: number) => n.toLocaleString('fr-CH');
 
 /** Valeurs d'une quantité d'aliment, arrondies pour l'affichage et le journal. */
-export function portionOf(food: Food, grams: number) {
-  const f = grams / 100;
-  return {
-    kcal: Math.round(food.kcal * f),
-    protein: round1(food.protein * f),
-    carbs: round1(food.carbs * f),
-    fat: round1(food.fat * f),
-  };
-}
+export const portionOf = portionValues;
 
 function MealChips({ meal, onChange }: { meal: Meal; onChange: (m: Meal) => void }) {
   return (
@@ -177,7 +171,16 @@ function QuantityPanel({
   );
 }
 
-function CustomFoodForm({ onCreated, onCancel }: { onCreated: (food: Food) => void; onCancel: () => void }) {
+function CustomFoodForm({
+  onCreated,
+  onCancel,
+  barcode,
+}: {
+  onCreated: (food: Food) => void;
+  onCancel: () => void;
+  /** Code scanné sans fiche : l'aliment créé sera retrouvé au prochain scan. */
+  barcode?: string;
+}) {
   const addCustomFood = useCoachStore((s) => s.addCustomFood);
   const [name, setName] = useState('');
   const [kcal, setKcal] = useState('');
@@ -202,6 +205,7 @@ function CustomFoodForm({ onCreated, onCancel }: { onCreated: (food: Food) => vo
         portionLabel.trim() && num(portionGrams) > 0
           ? { label: portionLabel.trim(), grams: num(portionGrams) }
           : undefined,
+      barcode,
     });
     onCreated(food);
   }
@@ -249,6 +253,8 @@ export default function FoodPicker({ date, initialMeal, onClose }: Props) {
   const [category, setCategory] = useState<FoodCategory | 'tous' | 'perso'>('tous');
   const [selected, setSelected] = useState<Food | null>(null);
   const [creating, setCreating] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [pendingBarcode, setPendingBarcode] = useState<string | undefined>(undefined);
   const [flash, setFlash] = useState<string | null>(null);
 
   // Saisie rapide
@@ -298,12 +304,31 @@ export default function FoodPicker({ date, initialMeal, onClose }: Props) {
   ];
 
   let body: JSX.Element;
-  if (creating) {
+  if (scanning) {
+    body = (
+      <BarcodeScanner
+        onFound={(food) => {
+          setScanning(false);
+          setSelected(food);
+        }}
+        onCreateManual={(code) => {
+          setScanning(false);
+          setPendingBarcode(code);
+          setCreating(true);
+        }}
+      />
+    );
+  } else if (creating) {
     body = (
       <CustomFoodForm
-        onCancel={() => setCreating(false)}
+        barcode={pendingBarcode}
+        onCancel={() => {
+          setCreating(false);
+          setPendingBarcode(undefined);
+        }}
         onCreated={(food) => {
           setCreating(false);
+          setPendingBarcode(undefined);
           setSelected(food);
         }}
       />
@@ -504,11 +529,26 @@ export default function FoodPicker({ date, initialMeal, onClose }: Props) {
                 setMode('aliments');
                 setSelected(null);
                 setCreating(false);
+                setScanning(false);
               }}
               placeholder="Rechercher un aliment..."
               className="field w-full pl-9 pr-3 py-2.5 text-sm"
             />
           </div>
+          <button
+            onClick={() => {
+              setScanning(!scanning);
+              setSelected(null);
+              setCreating(false);
+            }}
+            className={`w-10 h-10 rounded-xl border grid place-items-center active:scale-90 transition shrink-0 ${
+              scanning ? 'bg-accent/15 border-accent/40 text-accent' : 'bg-surface-raised border-line text-slate-400'
+            }`}
+            aria-label={scanning ? 'Fermer le scanner' : 'Scanner un code-barres'}
+            aria-pressed={scanning}
+          >
+            <BarcodeIcon className="w-[18px] h-[18px]" />
+          </button>
           <button
             onClick={onClose}
             className="w-10 h-10 rounded-xl bg-surface-raised border border-line grid place-items-center text-slate-400 active:scale-90 transition shrink-0"
@@ -518,7 +558,7 @@ export default function FoodPicker({ date, initialMeal, onClose }: Props) {
           </button>
         </div>
 
-        {!selected && !creating && (
+        {!selected && !creating && !scanning && (
           <div className="px-4 pb-3">
             <div className="flex gap-1 p-1 bg-surface-sunken border border-line rounded-2xl">
               {(Object.keys(MODE_LABELS) as Mode[]).map((m) => (

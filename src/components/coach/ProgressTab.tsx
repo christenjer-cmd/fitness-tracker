@@ -2,6 +2,10 @@ import { useMemo, useState } from 'react';
 import type { CoachSummary } from '../../coach/useCoach';
 import { addDays, daysBetween, formatKg, formatShort, weeklyReview, weightTrend } from '../../coach/plan';
 import { computeBadges } from '../../coach/motivation';
+import { KEY_LIFTS, liftHistory, strengthTrend } from '../../coach/strength';
+import { completedMonths, monthlyReview, nextMonthlyDate } from '../../coach/monthly';
+import MonthlyCard from './MonthlyCard';
+import PhotosSection from './PhotosSection';
 import { useCoachStore } from '../../store/useCoachStore';
 import { useStore } from '../../store/useStore';
 import { formatDate } from '../../utils';
@@ -164,6 +168,11 @@ function ReviewSection({ coach }: Props) {
   const foodLog = useCoachStore((s) => s.foodLog);
   const adjustments = useCoachStore((s) => s.adjustments);
   const addAdjustment = useCoachStore((s) => s.addAdjustment);
+  const habits = useCoachStore((s) => s.habits);
+  const dietBreaks = useCoachStore((s) => s.dietBreaks);
+  const startDietBreak = useCoachStore((s) => s.startDietBreak);
+  const workouts = useStore((s) => s.workouts);
+  const strength = useMemo(() => strengthTrend(workouts, coach.today), [workouts, coach.today]);
   const review = weeklyReview({
     profile: coach.profile,
     weights,
@@ -172,8 +181,15 @@ function ReviewSection({ coach }: Props) {
     adjustments,
     targets: coach.targets,
     today: coach.today,
+    habits,
+    strength,
+    dietBreaks,
   });
-  const good = review.status === 'en-route' || review.status === 'recomposition' || review.status === 'maintien';
+  const good =
+    review.status === 'en-route' ||
+    review.status === 'recomposition' ||
+    review.status === 'maintien' ||
+    review.status === 'pause';
 
   return (
     <div className={good ? 'card-glow p-4' : 'card p-4'}>
@@ -199,6 +215,109 @@ function ReviewSection({ coach }: Props) {
         >
           {review.suggestedDelta > 0 ? 'Ajouter' : 'Retirer'} {Math.abs(review.suggestedDelta)} kcal par jour
         </button>
+      )}
+      {review.suggestBreak && (
+        <button onClick={() => startDietBreak(coach.today, 1)} className="btn-primary w-full py-3 mt-4">
+          Démarrer une pause diète d’une semaine
+        </button>
+      )}
+    </div>
+  );
+}
+
+function MonthlySection({ coach }: Props) {
+  const weights = useCoachStore((s) => s.weights);
+  const waist = useCoachStore((s) => s.waist);
+  const workouts = useStore((s) => s.workouts);
+  const months = completedMonths(coach.profile, coach.today);
+  const [month, setMonth] = useState(months);
+  const review = useMemo(
+    () =>
+      month > 0
+        ? monthlyReview({ month, profile: coach.profile, weights, waist, workouts, scores: coach.scores })
+        : undefined,
+    [month, coach.profile, weights, waist, workouts, coach.scores]
+  );
+
+  if (!review) {
+    return (
+      <div className="card p-4">
+        <p className="label-micro mb-1">Bilan mensuel</p>
+        <p className="text-sm text-slate-400">
+          Premier bilan le {formatShort(nextMonthlyDate(coach.profile, coach.today))} : poids, taille, force,
+          séances et jours réussis sur 4 semaines.
+        </p>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      <MonthlyCard review={review} />
+      {months > 1 && (
+        <div className="flex gap-1 overflow-x-auto">
+          {Array.from({ length: months }, (_, i) => i + 1).map((m) => (
+            <button key={m} onClick={() => setMonth(m)} className={m === month ? 'chip-on' : 'chip-off'}>
+              Mois {m}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function StrengthSection({ coach }: Props) {
+  const workouts = useStore((s) => s.workouts);
+  const allExercises = useStore((s) => s.allExercises);
+  const names = Object.fromEntries(allExercises().map((e) => [e.id, e.name]));
+  const history = useMemo(() => liftHistory(workouts), [workouts]);
+  const trend = useMemo(() => strengthTrend(workouts, coach.today), [workouts, coach.today]);
+  const rows = KEY_LIFTS.map((id) => {
+    const points = (history.get(id) ?? []).filter((p) => p.date >= coach.profile.startDate);
+    if (points.length === 0) return null;
+    const first = points[0];
+    const last = points[points.length - 1];
+    return { id, first, last, count: points.length, change: ((last.e1rm - first.e1rm) / first.e1rm) * 100 };
+  }).filter((r): r is NonNullable<typeof r> => r !== null);
+
+  return (
+    <div className="card p-4">
+      <p className="label-micro mb-1">Force</p>
+      <p className="text-xs text-slate-500 leading-relaxed">
+        Charge maximale estimée sur une répétition (formule d’Epley), à partir de tes meilleures séries de 12
+        répétitions ou moins. Le meilleur indicateur du muscle accessible sans appareil de mesure.
+      </p>
+      {trend && (
+        <p className={`text-sm font-semibold mt-3 ${trend.changePct >= 0 ? 'text-accent' : 'text-amber-300'}`}>
+          {trend.changePct >= 0 ? '+' : '−'}
+          {Math.abs(trend.changePct).toLocaleString('fr-CH', { maximumFractionDigits: 1 })} % sur les 2 dernières
+          semaines
+        </p>
+      )}
+      {rows.length === 0 ? (
+        <p className="text-sm text-slate-400 mt-3">
+          Termine quelques séances A et B : la courbe de force apparaîtra ici.
+        </p>
+      ) : (
+        <ul className="mt-3 space-y-1.5">
+          {rows.map((r) => (
+            <li
+              key={r.id}
+              className="flex items-center justify-between gap-2 bg-black/20 border border-white/[0.05] rounded-xl px-3 py-2"
+            >
+              <span className="text-sm min-w-0 truncate">{names[r.id] ?? r.id}</span>
+              <span className="text-xs tabular-nums shrink-0 text-slate-400">
+                {Math.round(r.first.e1rm)} → <span className="text-slate-200 font-semibold">{Math.round(r.last.e1rm)} kg</span>
+                {r.count > 1 && (
+                  <span className={`ml-1.5 ${r.change >= 0 ? 'text-accent' : 'text-amber-300'}`}>
+                    {r.change >= 0 ? '+' : '−'}
+                    {Math.abs(Math.round(r.change))} %
+                  </span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
     </div>
   );
@@ -319,8 +438,11 @@ export default function ProgressTab({ coach }: Props) {
   return (
     <div className="space-y-4">
       <ReviewSection coach={coach} />
+      <MonthlySection coach={coach} />
       <WeightSection coach={coach} />
       <WaistSection coach={coach} />
+      <StrengthSection coach={coach} />
+      <PhotosSection today={coach.today} />
       <BadgesSection coach={coach} />
       <WeighInHistory />
     </div>

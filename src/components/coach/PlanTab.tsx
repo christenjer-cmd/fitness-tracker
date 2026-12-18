@@ -1,4 +1,7 @@
+import { useState } from 'react';
 import type { CoachSummary } from '../../coach/useCoach';
+import { buildCalendar, downloadCalendar } from '../../coach/calendar';
+import { CalendarIcon, PauseIcon, PillIcon } from '../icons';
 import { ACTIVITY_LEVELS, DAY_LABELS, PACES, PHASES, formatKg, formatShort } from '../../coach/plan';
 import { TEMPLATES } from '../../coach/program';
 import { useCoachStore } from '../../store/useCoachStore';
@@ -22,7 +25,9 @@ function Targets({ coach }: { coach: CoachSummary }) {
   ];
   return (
     <div className="card-glow p-4">
-      <p className="label-micro mb-2">Tes cibles du jour</p>
+      <p className="label-micro mb-2">
+        Tes cibles du jour{t.dietBreak ? <span className="text-cyan-soft"> · pause diète, à maintenance</span> : null}
+      </p>
       <p className="text-4xl font-bold tracking-tight text-gradient">
         {fmt(t.kcal)}
         <span className="text-base font-normal text-slate-400"> kcal</span>
@@ -182,14 +187,174 @@ function Program({ week }: { week: number }) {
   );
 }
 
+function DietBreakCard({ coach }: { coach: CoachSummary }) {
+  const dietBreaks = useCoachStore((s) => s.dietBreaks);
+  const startDietBreak = useCoachStore((s) => s.startDietBreak);
+  const endDietBreak = useCoachStore((s) => s.endDietBreak);
+  const week = coach.phase.week;
+  const past = dietBreaks.filter((b) => b.end < coach.today);
+  const maintenance = coach.targets.maintenance + coach.targets.adjustmentsTotal;
+  const suggested = week >= 10 && past.length === 0;
+
+  return (
+    <div className={suggested && !coach.dietBreak ? 'card-glow p-4' : 'card p-4'}>
+      <div className="flex items-center gap-2 mb-1">
+        <PauseIcon className="w-4 h-4 text-slate-500" />
+        <p className="label-micro">Pause diète</p>
+      </div>
+      {coach.dietBreak ? (
+        <>
+          <p className="text-sm text-slate-300 leading-relaxed">
+            En cours jusqu’au {formatShort(coach.dietBreak.end)}. Cible à maintenance :{' '}
+            {fmt(coach.targets.kcal)} kcal.
+          </p>
+          <button
+            onClick={() => window.confirm('Reprendre le déficit dès aujourd’hui ?') && endDietBreak(coach.today)}
+            className="btn-soft w-full py-2.5 mt-3 text-sm"
+          >
+            Reprendre le déficit maintenant
+          </button>
+        </>
+      ) : (
+        <>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            Une à deux semaines à maintenance (environ {fmt(maintenance)} kcal), entraînement et protéines
+            inchangés. Chez les pratiquants, elle ne fait pas perdre plus de gras mais réduit nettement la faim
+            (Peos 2021). {suggested ? 'Tu arrives au bon moment : semaine 10 ou plus.' : 'Conseillée vers la semaine 10 à 12, ou dès que la faim devient pénible.'}
+          </p>
+          <div className="flex gap-2 mt-3">
+            <button onClick={() => startDietBreak(coach.today, 1)} className="btn-soft flex-1 py-2.5 text-sm">
+              1 semaine
+            </button>
+            <button onClick={() => startDietBreak(coach.today, 2)} className="btn-soft flex-1 py-2.5 text-sm">
+              2 semaines
+            </button>
+          </div>
+          {past.length > 0 && (
+            <p className="text-[11px] text-slate-600 mt-2">
+              Dernière pause terminée le {formatShort(past[past.length - 1].end)}.
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function CreatineCard({ coach }: { coach: CoachSummary }) {
+  const saveProfile = useCoachStore((s) => s.saveProfile);
+  const on = !!coach.profile.creatine;
+  return (
+    <div className="card p-4">
+      <div className="flex items-center gap-2 mb-1">
+        <PillIcon className="w-4 h-4 text-slate-500" />
+        <p className="label-micro">Créatine</p>
+      </div>
+      <p className="text-xs text-slate-400 leading-relaxed">
+        Avec la protéine, le seul supplément à preuve solide : un peu plus de masse maigre et de force avec la
+        musculation. 3 à 5 g de monohydrate par jour, à n’importe quelle heure. Prévois 1 à 2 kg de plus sur la
+        balance les premières semaines : c’est de l’eau dans le muscle, pas du gras.
+      </p>
+      <label className="flex items-center justify-between gap-3 mt-3">
+        <span className="text-sm text-slate-200">Suivre la prise chaque jour</span>
+        <button
+          role="switch"
+          aria-checked={on}
+          onClick={() => saveProfile({ ...coach.profile, creatine: !on })}
+          className={`w-11 h-6 rounded-full transition relative shrink-0 ${on ? 'bg-accent' : 'bg-white/10'}`}
+        >
+          <span
+            className={`absolute top-0.5 w-5 h-5 rounded-full bg-white transition-all ${on ? 'left-[22px]' : 'left-0.5'}`}
+          />
+        </button>
+      </label>
+    </div>
+  );
+}
+
+function CalendarCard({ coach }: { coach: CoachSummary }) {
+  const [time, setTime] = useState('18:00');
+  const [weighIn, setWeighIn] = useState(true);
+  const [monthly, setMonthly] = useState(true);
+  const [backup, setBackup] = useState(true);
+  const [done, setDone] = useState(false);
+  const days = coach.profile.trainingDays.map((d) => DAY_LABELS[d].toLowerCase()).join(', ');
+  const options: { label: string; value: boolean; set: (v: boolean) => void }[] = [
+    { label: 'Pesée chaque matin à 7 h', value: weighIn, set: setWeighIn },
+    { label: 'Bilan du mois (taille et photos), toutes les 4 semaines', value: monthly, set: setMonthly },
+    { label: 'Sauvegarde des données, le dimanche à 19 h', value: backup, set: setBackup },
+  ];
+
+  return (
+    <div className="card p-4">
+      <div className="flex items-center gap-2 mb-1">
+        <CalendarIcon className="w-4 h-4 text-slate-500" />
+        <p className="label-micro">Rappels dans ton agenda</p>
+      </div>
+      <p className="text-xs text-slate-400 leading-relaxed">
+        Tes séances ({days}) avec une alarme 30 minutes avant. Ton agenda sonne même quand l’app est fermée.
+      </p>
+      <div className="flex items-center gap-2 mt-3">
+        <span className="text-sm text-slate-300">Heure des séances</span>
+        <input
+          type="time"
+          value={time}
+          onChange={(e) => setTime(e.target.value || '18:00')}
+          className="field px-2 py-1.5 text-sm ml-auto"
+        />
+      </div>
+      <div className="space-y-2 mt-3">
+        {options.map((o) => (
+          <label key={o.label} className="flex items-center gap-2 text-xs text-slate-300">
+            <input
+              type="checkbox"
+              checked={o.value}
+              onChange={(e) => o.set(e.target.checked)}
+              className="accent-accent w-4 h-4 shrink-0"
+            />
+            {o.label}
+          </label>
+        ))}
+      </div>
+      <button
+        onClick={() => {
+          downloadCalendar(
+            buildCalendar(coach.profile, coach.today, {
+              time,
+              durationMin: 60,
+              alarmMin: 30,
+              weighIn,
+              monthly,
+              backup,
+            })
+          );
+          setDone(true);
+        }}
+        className="btn-accent-soft w-full py-2.5 mt-3 text-sm"
+      >
+        Ajouter à mon agenda
+      </button>
+      {done && (
+        <p className="text-[11px] text-slate-500 mt-2 leading-relaxed">
+          Fichier créé. Ouvre-le s’il ne s’est pas ouvert tout seul, puis choisis « Tout ajouter ». Si tu changes
+          tes jours de séance, recrée-le et supprime l’ancien calendrier.
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function PlanTab({ coach, onEdit }: Props) {
   const resetPlan = useCoachStore((s) => s.resetPlan);
   const p = coach.profile;
   return (
     <div className="space-y-4">
       <Targets coach={coach} />
+      <DietBreakCard coach={coach} />
       <Phases coach={coach} />
       <Program week={coach.phase.week} />
+      <CalendarCard coach={coach} />
+      <CreatineCard coach={coach} />
 
       <div className="card p-4">
         <p className="label-micro mb-2">Profil</p>

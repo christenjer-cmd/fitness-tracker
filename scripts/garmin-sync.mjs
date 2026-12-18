@@ -7,9 +7,15 @@
  * Après la première connexion, un jeton est mis en cache pour éviter de se
  * reconnecter à chaque exécution.
  *
+ * Le fichier contient aussi, jour par jour, les pas, la durée de sommeil et
+ * le poids, que l'onglet Coach utilise. Ce sont des données de santé : avec
+ * --publish, le fichier part sur un dépôt public, elles n'y sont donc ajoutées
+ * que si --sante est demandé explicitement.
+ *
  * Usage :
  *   node scripts/garmin-sync.mjs
  *   node scripts/garmin-sync.mjs --limit 50 --out mes-activites.json
+ *   node scripts/garmin-sync.mjs --publish --sante
  */
 
 import fs from 'node:fs';
@@ -17,7 +23,11 @@ import path from 'node:path';
 import process from 'node:process';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { GarminConnect } from 'garmin-connect';
+// garmin-connect est un module CommonJS : selon la version de Node, l'import
+// nommé échoue. L'import par défaut fonctionne partout.
+import garminConnect from 'garmin-connect';
+
+const { GarminConnect } = garminConnect;
 
 const projectRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOKEN_DIR = path.join(projectRoot, '.garmin-tokens');
@@ -26,13 +36,24 @@ const CREDENTIALS_FILE = path.join(projectRoot, 'garmin.local.json');
 /* ---------- arguments ---------- */
 
 function parseArgs(argv) {
-  const args = { limit: 30, out: path.join(projectRoot, 'garmin-export.json'), days: 0, publish: false };
+  const args = {
+    limit: 30,
+    out: path.join(projectRoot, 'garmin-export.json'),
+    days: 0,
+    publish: false,
+    sante: false,
+    sansSante: false,
+    joursSante: 14,
+  };
   for (let i = 0; i < argv.length; i++) {
     const next = () => argv[++i];
     if (argv[i] === '--limit') args.limit = Number(next());
     else if (argv[i] === '--out') args.out = path.resolve(process.cwd(), next());
     else if (argv[i] === '--days') args.days = Number(next());
     else if (argv[i] === '--publish') args.publish = true;
+    else if (argv[i] === '--sante') args.sante = true;
+    else if (argv[i] === '--sans-sante') args.sansSante = true;
+    else if (argv[i] === '--jours-sante') args.joursSante = Number(next());
     else if (argv[i] === '--help') args.help = true;
   }
   // En mode publication, le fichier va dans public/ pour être servi par le site.
@@ -206,6 +227,73 @@ export function toWorkout(activity, exerciseSets) {
   };
 }
 
+/* ---------- pas, sommeil et poids du jour ---------- */
+
+function isoDay(date) {
+  const offset = date.getTimezoneOffset();
+  return new Date(date.getTime() - offset * 60000).toISOString().slice(0, 10);
+}
+
+/**
+ * Une ligne par jour : { date, steps?, sleepMinutes?, weightKg? }.
+ * Le sommeil d'une date est celui de la nuit qui se termine ce matin-là,
+ * c'est la convention de Garmin. Un jour sans aucune mesure est omis.
+ */
+export async function fetchDailyMetrics(gc, days) {
+  const api = 'https://connectapi.garmin.com';
+  const today = new Date();
+  const dates = [];
+  for (let i = days - 1; i >= 0; i--) {
+    const d = new Date(today);
+    d.setDate(today.getDate() - i);
+    dates.push(isoDay(d));
+  }
+  const byDate = new Map(dates.map((date) => [date, { date }]));
+  const problems = [];
+
+  // Les pas d'une période entière arrivent en une seule requête.
+  try {
+    const list = await gc.get(
+      `${api}/usersummary-service/stats/steps/daily/${dates[0]}/${dates[dates.length - 1]}`
+    );
+    for (const day of list ?? []) {
+      const row = byDate.get(day.calendarDate);
+      if (row && typeof day.totalSteps === 'number' && day.totalSteps > 0) row.steps = day.totalSteps;
+    }
+  } catch (e) {
+    problems.push(`pas : ${cleanErrorMessage(e)}`);
+  }
+
+  for (const date of dates) {
+    const row = byDate.get(date);
+    try {
+      const sleep = await gc.get(`${api}/sleep-service/sleep/dailySleepData`, {
+        params: { date },
+      });
+      const seconds = sleep?.dailySleepDTO?.sleepTimeSeconds;
+      if (typeof seconds === 'number' && seconds > 0) row.sleepMinutes = Math.round(seconds / 60);
+    } catch (e) {
+      if (problems.length < 5) problems.push(`sommeil du ${date} : ${cleanErrorMessage(e)}`);
+    }
+    try {
+      const weight = await gc.get(`${api}/weight-service/weight/dayview/${date}`);
+      const list = weight?.dateWeightList ?? [];
+      // Garmin stocke le poids en grammes. On garde la première pesée du jour,
+      // celle du matin, la plus comparable d'un jour à l'autre.
+      const sorted = [...list].sort((a, b) => (a.date ?? 0) - (b.date ?? 0));
+      const grams = sorted[0]?.weight;
+      if (typeof grams === 'number' && grams > 0) row.weightKg = round(grams / 1000, 1);
+    } catch (e) {
+      if (problems.length < 5) problems.push(`poids du ${date} : ${cleanErrorMessage(e)}`);
+    }
+  }
+
+  const daily = [...byDate.values()].filter(
+    (r) => r.steps !== undefined || r.sleepMinutes !== undefined || r.weightKg !== undefined
+  );
+  return { daily, problems };
+}
+
 /* ---------- erreurs lisibles ---------- */
 
 // Garmin répond parfois par une page HTML complète. Brute, elle noie la console
@@ -261,6 +349,11 @@ async function main() {
         '  --limit <n>     nombre d\'activités à examiner (30 par défaut)',
         '  --days <n>      ne garder que les n derniers jours',
         '  --out <fichier> chemin du fichier de sortie',
+        '',
+        '  Pas, sommeil et poids (onglet Coach) :',
+        '  --jours-sante <n>  nombre de jours à récupérer (14 par défaut)',
+        '  --sante            les inclure aussi avec --publish (le fichier devient public)',
+        '  --sans-sante       ne pas les récupérer du tout',
       ].join('\n')
     );
     return;
@@ -346,11 +439,23 @@ async function main() {
     ignored.push(`${activity.activityId} (${typeKey || 'type inconnu'}, non pris en charge)`);
   }
 
+  // Données de santé : toujours dans un fichier local, jamais dans le fichier
+  // public sans accord explicite.
+  const wantDaily = !args.sansSante && (!args.publish || args.sante);
+  let daily = [];
+  if (wantDaily && args.joursSante > 0) {
+    console.log(`Récupération des pas, du sommeil et du poids des ${args.joursSante} derniers jours...`);
+    const result = await fetchDailyMetrics(gc, args.joursSante);
+    daily = result.daily;
+    result.problems.forEach((line) => console.log(`  (non récupéré) ${line}`));
+  }
+
   const payload = {
     source: 'garmin-sync',
     generatedAt: new Date().toISOString(),
     runs,
     workouts,
+    ...(daily.length > 0 ? { daily } : {}),
   };
 
   fs.mkdirSync(path.dirname(args.out), { recursive: true });
@@ -358,6 +463,26 @@ async function main() {
 
   console.log('');
   console.log(`${runs.length} course(s) et ${workouts.length} séance(s) de musculation.`);
+  if (daily.length > 0) {
+    const counts = {
+      steps: daily.filter((d) => d.steps !== undefined).length,
+      sleep: daily.filter((d) => d.sleepMinutes !== undefined).length,
+      weight: daily.filter((d) => d.weightKg !== undefined).length,
+    };
+    console.log(
+      `Santé : ${counts.steps} jour(s) avec des pas, ${counts.sleep} avec le sommeil, ${counts.weight} avec une pesée.`
+    );
+  }
+  if (args.publish && args.sante && daily.length > 0) {
+    console.log('');
+    console.log('ATTENTION : pas, sommeil et poids sont dans le fichier publié.');
+    console.log('Le dépôt est public : n\'importe qui connaissant l\'adresse peut les lire.');
+  } else if (args.publish && !args.sansSante) {
+    console.log('');
+    console.log('Pas, sommeil et poids non publiés (le dépôt est public).');
+    console.log('Pour les envoyer quand même : ajoute --sante.');
+    console.log('Sinon, lance la synchro sans --publish et importe le fichier dans l\'app.');
+  }
   if (ignored.length > 0) {
     console.log(`${ignored.length} activité(s) ignorée(s) :`);
     ignored.slice(0, 10).forEach((line) => console.log(`  - ${line}`));

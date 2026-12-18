@@ -5,8 +5,9 @@ import { useCoach } from '../coach/useCoach';
 import { addDays, todayISO } from '../coach/plan';
 import { PROTEIN_BOOSTERS } from '../data/foods';
 import FoodPicker, { portionOf } from '../components/nutrition/FoodPicker';
+import DayPlansSheet from '../components/nutrition/DayPlansSheet';
 import { MEAL_LABELS, MEAL_ORDER, mealForNow } from '../components/nutrition/meals';
-import { ChevronIcon, PlusIcon, TrashIcon } from '../components/icons';
+import { CalendarIcon, ChevronIcon, PlusIcon, TrashIcon } from '../components/icons';
 import { formatDate } from '../utils';
 import type { Meal } from '../types/coach';
 
@@ -53,6 +54,7 @@ export default function NutritionPage() {
   const saveMealTemplate = useCoachStore((s) => s.saveMealTemplate);
   const [date, setDate] = useState(todayISO());
   const [picker, setPicker] = useState<Meal | null>(null);
+  const [plansOpen, setPlansOpen] = useState(false);
   const today = todayISO();
 
   const entries = useMemo(() => foodLog.filter((f) => f.date === date), [foodLog, date]);
@@ -172,6 +174,26 @@ export default function NutritionPage() {
         )}
       </div>
 
+      {targets && (
+        <button
+          onClick={() => setPlansOpen(true)}
+          className="card w-full p-4 flex items-center gap-3 text-left active:scale-[0.99] transition"
+        >
+          <span className="w-10 h-10 rounded-xl grid place-items-center bg-accent/10 border border-accent/20 shrink-0">
+            <CalendarIcon className="w-5 h-5 text-accent" />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-sm font-semibold">Journées types</span>
+            <span className="block text-xs text-slate-500">
+              {entries.length === 0
+                ? 'Pas d’idée ? 4 menus calés sur tes cibles, à ajouter en un geste.'
+                : '4 menus calés sur tes cibles, à reprendre repas par repas.'}
+            </span>
+          </span>
+          <ChevronIcon className="w-4 h-4 -rotate-90 text-slate-500 shrink-0" />
+        </button>
+      )}
+
       {boosters.length > 0 && isToday && (
         <div className="card p-4">
           <p className="text-sm font-semibold">Il te manque {fmt(proteinLeft)} g de protéines</p>
@@ -265,6 +287,15 @@ export default function NutritionPage() {
       </p>
 
       {picker && <FoodPicker date={date} initialMeal={picker} onClose={() => setPicker(null)} />}
+      {plansOpen && targets && (
+        <DayPlansSheet
+          date={date}
+          isToday={isToday}
+          kcal={targets.kcal}
+          protein={targets.protein}
+          onClose={() => setPlansOpen(false)}
+        />
+      )}
     </div>
   );
 }

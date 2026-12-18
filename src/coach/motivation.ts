@@ -3,7 +3,15 @@
 // rend visible ce qui compte vraiment, et rien d'autre.
 
 import type { RunSession, WorkoutSession } from '../types';
-import type { DayHabits, FoodLogEntry, Profile, WaistEntry, WeightEntry } from '../types/coach';
+import type {
+  BooleanHabit,
+  DailyMetrics,
+  DayHabits,
+  FoodLogEntry,
+  Profile,
+  WaistEntry,
+  WeightEntry,
+} from '../types/coach';
 import { addDays, daysBetween, weekdayIndex, weightTrend, type Targets } from './plan';
 import { startOfWeek, toLocalISODate } from '../utils';
 
@@ -54,7 +62,19 @@ export interface Pillar {
   detail: string;
   done: boolean;
   /** Habitude cochable à la main ; absente quand le pilier se calcule seul. */
-  habitKey?: keyof DayHabits;
+  habitKey?: BooleanHabit;
+  /** La montre a validé le pilier toute seule. */
+  fromWatch?: boolean;
+}
+
+/** Seuils retenus par le rapport : 8 000 pas et 7 heures de sommeil. */
+export const STEPS_GOAL = 8000;
+export const SLEEP_GOAL_MIN = 420;
+
+export function formatSleep(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m === 0 ? `${h} h` : `${h} h ${String(m).padStart(2, '0')}`;
 }
 
 export interface DayContext {
@@ -65,6 +85,7 @@ export interface DayContext {
   moved: boolean;
   plannedTraining: boolean;
   targets: Targets;
+  metrics?: DailyMetrics;
 }
 
 const fmt = (n: number) => Math.round(n).toLocaleString('fr-CH');
@@ -82,10 +103,28 @@ export function pillarsFor(ctx: DayContext): Pillar[] {
     if (kcal > targets.kcal + 100) caloriesDetail += ` · ${fmt(kcal - targets.kcal)} de trop`;
   }
 
+  const steps = ctx.metrics?.steps;
+  const sleep = ctx.metrics?.sleepMinutes;
+  const stepsDone = steps !== undefined && steps >= STEPS_GOAL;
+  const sleepDone = sleep !== undefined && sleep >= SLEEP_GOAL_MIN;
+
   let movementDetail = 'Jour de repos : 30 min de marche ou 8 000 pas';
   if (ctx.trained) movementDetail = 'Séance de musculation faite';
   else if (ctx.moved) movementDetail = 'Activité enregistrée';
   else if (ctx.plannedTraining) movementDetail = 'Jour de séance prévu';
+  if (steps !== undefined) {
+    const stepsText = `${fmt(steps)} pas`;
+    movementDetail =
+      ctx.trained || ctx.moved
+        ? `${movementDetail} · ${stepsText}`
+        : stepsDone
+          ? `${stepsText}, objectif atteint`
+          : `${stepsText} sur ${fmt(STEPS_GOAL)}`;
+  }
+  const movementAuto = ctx.trained || ctx.moved || stepsDone;
+
+  const sleepDetail =
+    sleep !== undefined ? `${formatSleep(sleep)} cette nuit (montre)` : '7 heures ou plus';
 
   return [
     {
@@ -99,15 +138,18 @@ export function pillarsFor(ctx: DayContext): Pillar[] {
       id: 'mouvement',
       label: 'Bouger',
       detail: movementDetail,
-      done: ctx.trained || ctx.moved || !!habits?.marche,
-      habitKey: ctx.trained || ctx.moved ? undefined : 'marche',
+      done: movementAuto || !!habits?.marche,
+      habitKey: movementAuto ? undefined : 'marche',
+      fromWatch: stepsDone && !ctx.trained && !ctx.moved,
     },
     {
       id: 'sommeil',
       label: 'Sommeil',
-      detail: '7 heures ou plus',
-      done: !!habits?.sommeil,
-      habitKey: 'sommeil',
+      detail: sleepDetail,
+      // La montre se trompe parfois : on peut toujours cocher à la main.
+      done: sleepDone || !!habits?.sommeil,
+      habitKey: sleepDone ? undefined : 'sommeil',
+      fromWatch: sleepDone,
     },
     {
       id: 'alcool',
@@ -130,11 +172,12 @@ export interface MotivationInput {
   habits: Record<string, DayHabits>;
   workouts: WorkoutSession[];
   runs: RunSession[];
+  daily?: Record<string, DailyMetrics>;
 }
 
 /** Score de chaque jour depuis le début du plan. */
 export function dailyScores(input: MotivationInput): Map<string, { score: number; pillars: Pillar[] }> {
-  const { profile, targets, today, foodLog, habits, workouts, runs } = input;
+  const { profile, targets, today, foodLog, habits, workouts, runs, daily = {} } = input;
   const totals = totalsByDate(foodLog);
   const { training, moved } = activityDates(workouts, runs);
   const scores = new Map<string, { score: number; pillars: Pillar[] }>();
@@ -148,6 +191,7 @@ export function dailyScores(input: MotivationInput): Map<string, { score: number
       moved: moved.has(d),
       plannedTraining: profile.trainingDays.includes(weekdayIndex(d)),
       targets,
+      metrics: daily[d],
     });
     scores.set(d, { score: pillars.filter((p) => p.done).length, pillars });
   }
