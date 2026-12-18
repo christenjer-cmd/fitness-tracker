@@ -9,3 +9,9 @@ dev-err.log
 garmin.local.json
 .garmin-tokens/
 garmin-export.json
+
+# Carnet brut du téléphone et rapport de conversion : le dépôt est public, le
+# texte d'origine contient des remarques personnelles. Seule la conversion
+# (public/carnet-notes.json) est publiée, car l'app la lit en ligne.
+scripts/import/notes-telephone.txt
+scripts/import/rapport-conversion.txt

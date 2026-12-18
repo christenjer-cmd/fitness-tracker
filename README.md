@@ -113,7 +113,7 @@ Les données du coach sont stockées sous une clé à part
 (`fitness-coach-storage`), les photos dans IndexedDB (`fitness-photos`) ; tout
 est inclus dans la sauvegarde JSON, photos comprises si on le souhaite.
 
-## Import Garmin
+## Import
 
 L'onglet Historique accepte trois formats :
 
@@ -156,7 +156,9 @@ pesée saisie à la main le même jour reste prioritaire).
 Avec `--publish`, le script écrit dans `public/garmin-data.json` puis pousse sur
 le dépôt. GitHub reconstruit le site, et l'app lit ce fichier à chaque ouverture
 pour ajouter les activités qu'elle ne connaît pas encore. Plus aucun fichier à
-transférer vers le téléphone.
+transférer vers le téléphone. Le carnet repris du téléphone emprunte le même
+chemin, dans son propre fichier (`public/carnet-notes.json`), que ce script ne
+touche pas.
 
 ```bash
 node scripts/garmin-sync.mjs --publish
@@ -179,6 +181,31 @@ Sans `--sante`, lance le script sans `--publish` et importe le fichier
 
 Les exercices sont rapprochés du catalogue par leur nom ; ceux que Garmin nomme
 autrement sont créés comme exercices personnalisés à l'import.
+
+## Reprise des notes prises au téléphone
+
+Avant l'app, les séances étaient notées à la main dans l'application Notes.
+`scripts/import/notes-to-json.mjs` convertit ce carnet en fichier de
+synchronisation `.json`, importable depuis l'onglet Historique :
+
+```bash
+node scripts/import/notes-to-json.mjs
+```
+
+Il attend le carnet dans `scripts/import/notes-telephone.txt` (ignoré par git :
+le texte brut reste sur la machine), au format d'origine :
+une ligne `jj.mm` éventuellement suivie du thème de la séance, puis une alternance
+nom d'exercice / séries (`8-7-6-6 52kg`, les échauffements notés `12 30kg` en tête).
+L'année avance toute seule à chaque fois que le mois recule.
+
+Le script ne devine rien en silence : une charge sans unité, des répétitions entre
+parenthèses ou une mention libre sont recopiées dans la note de l'exercice et
+listées dans `rapport-conversion.txt`, qui reste hors du dépôt.
+
+La sortie est écrite dans `public/carnet-notes.json`, à côté du fichier Garmin,
+et l'app la récupère seule à l'ouverture : aucun import manuel. Une fois le
+carnet repris, elle cesse de le télécharger. Comme pour les données Garmin,
+**ce fichier est public** puisque le dépôt l'est.
 
 ## Sauvegarde
 
