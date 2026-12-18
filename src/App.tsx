@@ -1,22 +1,45 @@
-import { NavLink, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
+import { NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import WorkoutPage from './pages/WorkoutPage';
 import HistoryPage from './pages/HistoryPage';
 import ActivityPage from './pages/ActivityPage';
+import CoachPage from './pages/CoachPage';
+import NutritionPage from './pages/NutritionPage';
 import Backdrop from './components/Backdrop';
 import GarminAutoSync from './components/GarminAutoSync';
-import { CalendarIcon, CardioIcon, DumbbellIcon, RunIcon } from './components/icons';
+import {
+  CalendarIcon,
+  CardioIcon,
+  DumbbellIcon,
+  ForkKnifeIcon,
+  RunIcon,
+  TargetIcon,
+} from './components/icons';
 
+// Le coach sert d'accueil : c'est lui qui dit quoi faire aujourd'hui.
 const tabs = [
-  { to: '/', label: 'Séance', Icon: DumbbellIcon },
+  { to: '/', label: 'Coach', Icon: TargetIcon },
+  { to: '/repas', label: 'Repas', Icon: ForkKnifeIcon },
+  { to: '/seance', label: 'Séance', Icon: DumbbellIcon },
   { to: '/course', label: 'Course', Icon: RunIcon },
   { to: '/cardio', label: 'Cardio', Icon: CardioIcon },
   { to: '/historique', label: 'Historique', Icon: CalendarIcon },
 ];
 
+/** Chaque onglet s'ouvre en haut de page, pas à la hauteur où on avait quitté le précédent. */
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return null;
+}
+
 export default function App() {
   return (
     <div className="min-h-screen flex flex-col">
       <Backdrop />
+      <ScrollToTop />
 
       <header className="sticky top-0 z-20 bg-ink/60 backdrop-blur-xl">
         <div className="max-w-md mx-auto px-4 h-14 flex items-center gap-2.5">
@@ -35,7 +58,9 @@ export default function App() {
       <main className="flex-1 w-full max-w-md mx-auto px-4 pt-5 pb-32">
         <GarminAutoSync />
         <Routes>
-          <Route path="/" element={<WorkoutPage />} />
+          <Route path="/" element={<CoachPage />} />
+          <Route path="/repas" element={<NutritionPage />} />
+          <Route path="/seance" element={<WorkoutPage />} />
           <Route path="/course" element={<ActivityPage sport="course" />} />
           <Route path="/cardio" element={<ActivityPage sport="cardio" />} />
           <Route path="/historique" element={<HistoryPage />} />
@@ -49,6 +74,7 @@ export default function App() {
             <NavLink
               key={to}
               to={to}
+              end={to === '/'}
               className={({ isActive }) =>
                 `relative flex-1 min-w-0 flex flex-col items-center gap-1 py-2 rounded-xl transition ${
                   isActive ? 'text-accent' : 'text-slate-500 active:text-slate-300'

@@ -134,3 +134,77 @@ export function CardioIcon({ className }: IconProps) {
     </svg>
   );
 }
+
+// Coach : une cible. Le cap à tenir plutôt qu'un personnage, illisible en petit.
+export function TargetIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="4.5" />
+      <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+export function ForkKnifeIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="M6 3.5v5a2.5 2.5 0 0 0 5 0v-5M8.5 3.5v17" />
+      <path d="M17.5 20.5v-17c-2 1-3.2 3.6-3.2 7.2 0 .9.6 1.6 1.5 1.6h1.7" />
+    </svg>
+  );
+}
+
+export function EggIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="M12 3.5c-3.3 0-6 5.2-6 9.4a6 6 0 0 0 12 0c0-4.2-2.7-9.4-6-9.4Z" />
+    </svg>
+  );
+}
+
+export function MoonIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="M19.5 14.6A7.8 7.8 0 1 1 9.4 4.5a6.2 6.2 0 0 0 10.1 10.1Z" />
+    </svg>
+  );
+}
+
+export function GlassOffIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="M8 3.5h8l-.5 4.5a3.5 3.5 0 0 1-7 0z" />
+      <path d="M12 11.5v8M8.5 20h7" />
+      <path d="M4 4l16 16" />
+    </svg>
+  );
+}
+
+export function BulbIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="M9.5 17.5h5M10.5 20.5h3" />
+      <path d="M12 3.5a6 6 0 0 0-3.5 10.9c.6.4 1 1.1 1 1.8v.3h5v-.3c0-.7.4-1.4 1-1.8A6 6 0 0 0 12 3.5Z" />
+    </svg>
+  );
+}
+
+export function TrophyIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="M8 4h8v5a4 4 0 0 1-8 0z" />
+      <path d="M8 6H5.5a2.5 2.5 0 0 0 2.6 3.6M16 6h2.5a2.5 2.5 0 0 1-2.6 3.6" />
+      <path d="M12 13v3.5M9 20h6M10 16.5h4" />
+    </svg>
+  );
+}
+
+export function ScaleIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <rect x="3.5" y="3.5" width="17" height="17" rx="4" />
+      <path d="M8 9a5.5 5.5 0 0 1 8 0M12 9.5l1.2-2" />
+    </svg>
+  );
+}

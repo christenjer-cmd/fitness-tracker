@@ -54,6 +54,8 @@ export interface WorkoutSession {
   notes?: string;
   /** Identifiant de l'activité Garmin d'origine, pour éviter les doublons. */
   externalId?: string;
+  /** Séance du programme du coach (A ou B) qui a servi de modèle. */
+  templateId?: string;
 }
 
 /** Séance de musculation venant d'un fichier de synchronisation Garmin. */

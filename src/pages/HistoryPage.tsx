@@ -3,6 +3,7 @@ import GarminImport from '../components/GarminImport';
 import ExerciseManager from '../components/ExerciseManager';
 import ActivityProgress from '../components/ActivityProgress';
 import { useStore } from '../store/useStore';
+import { COACH_DATA_KEYS, useCoachStore } from '../store/useCoachStore';
 import { ChevronIcon, DumbbellIcon, TrashIcon } from '../components/icons';
 import { ProgressIllustration } from '../components/illustrations';
 import { formatDate, formatDuration } from '../utils';
@@ -57,6 +58,8 @@ export default function HistoryPage() {
       workouts: useStore.getState().workouts,
       runs: useStore.getState().runs,
       customExercises,
+      // Profil, pesées, repas et habitudes du coach.
+      coach: Object.fromEntries(COACH_DATA_KEYS.map((k) => [k, useCoachStore.getState()[k]])),
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
@@ -79,6 +82,13 @@ export default function HistoryPage() {
           runs: data.runs ?? [],
           customExercises: data.customExercises ?? [],
         });
+        // Les sauvegardes antérieures au coach n'ont pas cette clé : on n'y touche pas.
+        if (data.coach && typeof data.coach === 'object') {
+          const patch = Object.fromEntries(
+            COACH_DATA_KEYS.filter((k) => k in data.coach).map((k) => [k, data.coach[k]])
+          );
+          useCoachStore.setState(patch);
+        }
       } catch {
         alert('Fichier de sauvegarde invalide.');
       }

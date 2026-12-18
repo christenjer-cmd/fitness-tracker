@@ -56,6 +56,11 @@ interface StoreState {
 
   // Workouts
   startWorkout: () => WorkoutSession;
+  /** Démarre une séance préremplie d'après le programme du coach. */
+  startWorkoutFromTemplate: (
+    templateId: string,
+    items: { exerciseId: string; sets: number; reps: number }[]
+  ) => WorkoutSession;
   getActiveWorkout: () => WorkoutSession | undefined;
   finishWorkout: (workoutId: string) => void;
   deleteWorkout: (workoutId: string) => void;
@@ -172,6 +177,35 @@ export const useStore = create<StoreState>()(
           date: new Date().toISOString().slice(0, 10),
           startedAt: new Date().toISOString(),
           exercises: [],
+        };
+        set((state) => ({ workouts: [w, ...state.workouts] }));
+        return w;
+      },
+      startWorkoutFromTemplate: (templateId, items) => {
+        const existing = get().workouts.find((w) => !w.finishedAt);
+        if (existing) return existing;
+        const w: WorkoutSession = {
+          id: uid(),
+          date: new Date().toISOString().slice(0, 10),
+          startedAt: new Date().toISOString(),
+          templateId,
+          exercises: items.map((item) => {
+            // Les charges de la dernière fois servent de point de départ.
+            const previous = get().lastPerformance(item.exerciseId)?.sets ?? [];
+            return {
+              id: uid(),
+              exerciseId: item.exerciseId,
+              sets: Array.from({ length: item.sets }, (_, i) => {
+                const ref = previous[i] ?? previous[previous.length - 1];
+                return {
+                  id: uid(),
+                  reps: ref?.reps ?? item.reps,
+                  weightKg: ref?.weightKg ?? 0,
+                  completed: false,
+                };
+              }),
+            };
+          }),
         };
         set((state) => ({ workouts: [w, ...state.workouts] }));
         return w;

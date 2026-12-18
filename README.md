@@ -1,7 +1,9 @@
 # Fitness Tracker
 
-Suivi de séances de musculation et de courses à pied. PWA React + Vite + Zustand,
-sans serveur : toutes les données vivent dans le `localStorage` du téléphone.
+Suivi de séances de musculation et de courses à pied, avec un coach de
+recomposition corporelle (perdre du gras en gagnant du muscle) et un journal
+alimentaire. PWA React + Vite + Zustand, sans serveur : toutes les données vivent
+dans le `localStorage` du téléphone.
 
 ## Lancer en local
 
@@ -49,6 +51,8 @@ d'un sous-domaine, donc `BASE_PATH` reste inutile.
 
 ## Les onglets
 
+- **Coach** (accueil) : le plan du jour, les progrès et les cibles, détaillés plus bas
+- **Repas** : journal alimentaire, calories et protéines restantes
 - **Séance** : musculation, avec séries, charges, RPE et minuteur de repos
 - **Course** : uniquement la course à pied
 - **Cardio** : le reste, marche, marche inclinée, tapis, escaliers, elliptique
@@ -57,6 +61,37 @@ d'un sous-domaine, donc `BASE_PATH` reste inutile.
 La séparation course / cardio vient du type d'activité renvoyé par Garmin. Les
 activités enregistrées avant cette séparation sont reclassées automatiquement
 d'après leur libellé, au premier lancement.
+
+## Coach et repas
+
+Les règles viennent du rapport `reports/Recomposition corporelle synthèse scientifique.md`,
+une synthèse de la littérature (méta-analyses, essais contrôlés, positions ACSM et ISSN).
+La logique est isolée dans `src/coach/` :
+
+- `plan.ts` : calories (Mifflin-St Jeor, facteur d'activité, séances), déficit
+  plafonné (300, 500 ou 750 kcal, jamais plus d'un quart de la maintenance),
+  protéines (2,2 g/kg en déficit, rapportées au poids visé en surpoids), tendance
+  du poids lissée et bilan hebdomadaire qui propose des ajustements de 150 kcal
+- `program.ts` : programme corps entier A/B, deux séries par exercice pendant
+  les deux semaines de reprise
+- `motivation.ts` : cinq piliers par jour (protéines, calories, bouger, sommeil,
+  sans alcool), séries de jours réussis à 4 piliers sur 5, jalons
+- `tips.ts` : un fait scientifique sourcé par jour
+
+L'onglet Coach a trois volets. **Aujourd'hui** : séance suggérée à lancer en un
+geste (préremplie avec les charges de la fois précédente), piliers du jour,
+pesée du matin. **Progrès** : bilan de la semaine, courbe de poids avec sa
+tendance, tour de taille, jalons. **Plan** : cibles chiffrées et leur calcul,
+étapes du plan, programme, profil.
+
+L'onglet Repas s'appuie sur une base d'environ 80 aliments courants (valeurs
+moyennes CIQUAL et USDA, dans `src/data/foods.ts`), complétée par les aliments
+saisis depuis une étiquette, les repas enregistrés et une saisie rapide. Quand
+il manque des protéines, il propose les aliments qui en apportent le plus pour
+le moins de calories.
+
+Les données du coach sont stockées sous une clé à part
+(`fitness-coach-storage`) et incluses dans la sauvegarde JSON.
 
 ## Import Garmin
 
