@@ -4,7 +4,7 @@ import type { CoachSummary } from '../../coach/useCoach';
 import { addDays, daysBetween, DAY_LABELS, formatKg, formatShort, weekdayIndex } from '../../coach/plan';
 import { coachMessage, SUCCESS_SCORE, type Pillar, type PillarId } from '../../coach/motivation';
 import { defaultReps, nextTemplate, setsForWeek } from '../../coach/program';
-import { progressionFor } from '../../coach/strength';
+import { parseRange, progressionFor } from '../../coach/strength';
 import { completedMonths, monthlyReview } from '../../coach/monthly';
 import { exportBackup } from '../../backup';
 import MonthlyCard from './MonthlyCard';
@@ -363,12 +363,17 @@ function NextWorkout({ coach }: Props) {
         const p = plan[e.exerciseId];
         // En reprise, pas de montée de charge : on garde la marge de 3 répétitions.
         const progress = week > 2 && (p.kind === 'charge' || p.kind === 'reps');
+        // Sinon les répétitions de la dernière fois restent dans la fourchette du
+        // programme : 20 répétitions notées ne doivent pas devenir la cible d'un 6 à 10.
+        const { low, high } = parseRange(e.reps);
+        const previous = lastPerformance(e.exerciseId)?.sets ?? [];
+        const last = previous[previous.length - 1]?.reps;
         return {
           exerciseId: e.exerciseId,
           sets: setsForWeek(e, week),
           reps: defaultReps(e.reps),
           weightKg: progress ? p.weightKg : undefined,
-          targetReps: progress ? p.targetReps : undefined,
+          targetReps: progress ? p.targetReps : last ? Math.min(high, Math.max(low, last)) : undefined,
         };
       })
     );
