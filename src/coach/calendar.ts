@@ -128,7 +128,7 @@ export function buildCalendar(profile: Profile, today: string, options: Calendar
           rrule: `FREQ=WEEKLY;BYDAY=${days.map((d) => BYDAY[d]).join(',')}`,
           summary: 'Séance de musculation',
           description:
-            "Ouvre l'app, onglet Coach : la séance A ou B t'attend avec les charges préremplies. Une séance moyenne faite vaut mieux qu'une séance parfaite remise à demain.",
+            "Ouvre l'app, onglet Coach : ta prochaine séance t'attend avec les charges préremplies. Une séance moyenne faite vaut mieux qu'une séance parfaite remise à demain.",
           alarmMin: options.alarmMin,
         },
         stamp

@@ -1,3 +1,4 @@
+import { themeColor } from '../../theme';
 import { useMemo, useRef, useState } from 'react';
 import type { TrendPoint } from '../../coach/plan';
 import { daysBetween, formatKg } from '../../coach/plan';
@@ -16,10 +17,12 @@ const M = { top: 12, right: 34, bottom: 20, left: 30 };
 
 // Vert du trait de tendance : un cran plus sombre que l'accent pour rester
 // dans la bande de clarté lisible sur le fond sombre (validateur dataviz).
-const TREND = '#1DB954';
-const RAW = '#64748B';
-const REFERENCE = '#94A3B8';
-const SURFACE = '#0F151C';
+const TREND = themeColor('chart-trend');
+const RAW = themeColor('slate-500');
+const REFERENCE = themeColor('slate-400');
+const SURFACE = themeColor('chart-surface');
+const LABEL = themeColor('slate-500');
+const VALUE = themeColor('slate-200');
 
 function niceStep(range: number): number {
   const candidates = [0.5, 1, 2, 5, 10, 20];
@@ -90,20 +93,20 @@ export default function WeightChart({ points, targetKg }: Props) {
       <div className="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-[11px] text-slate-400">
         <span className="flex items-center gap-1.5">
           <svg width="10" height="10" aria-hidden="true">
-            <circle cx="5" cy="5" r="3.5" fill={RAW} />
+            <circle cx="5" cy="5" r="3.5" style={{ fill: RAW }} />
           </svg>
           Pesée
         </span>
         <span className="flex items-center gap-1.5">
           <svg width="16" height="10" aria-hidden="true">
-            <path d="M1 5h14" stroke={TREND} strokeWidth="2" strokeLinecap="round" />
+            <path d="M1 5h14" strokeWidth="2" strokeLinecap="round" style={{ stroke: TREND }} />
           </svg>
           Tendance
         </span>
         {targetKg && (
           <span className="flex items-center gap-1.5">
             <svg width="16" height="10" aria-hidden="true">
-              <path d="M1 5h14" stroke={REFERENCE} strokeWidth="1.5" strokeDasharray="4 3" />
+              <path d="M1 5h14" strokeWidth="1.5" strokeDasharray="4 3" style={{ stroke: REFERENCE }} />
             </svg>
             Objectif
           </span>
@@ -121,17 +124,17 @@ export default function WeightChart({ points, targetKg }: Props) {
           {ticks.map((t) => (
             <g key={t}>
               <line x1={M.left} x2={W - M.right} y1={y(t)} y2={y(t)} stroke="rgba(255,255,255,0.06)" strokeWidth="1" />
-              <text x={M.left - 6} y={y(t) + 3} textAnchor="end" fontSize="9" fill="#64748B" className="tabular-nums">
+              <text x={M.left - 6} y={y(t) + 3} textAnchor="end" fontSize="9" className="tabular-nums" style={{ fill: LABEL }}>
                 {t.toLocaleString('fr-CH')}
               </text>
             </g>
           ))}
 
-          <text x={M.left} y={H - 5} fontSize="9" fill="#64748B">
+          <text x={M.left} y={H - 5} fontSize="9" style={{ fill: LABEL }}>
             {formatDate(points[0].date)}
           </text>
           {points.length > 1 && (
-            <text x={W - M.right} y={H - 5} fontSize="9" fill="#64748B" textAnchor="end">
+            <text x={W - M.right} y={H - 5} fontSize="9" textAnchor="end" style={{ fill: LABEL }}>
               {formatDate(last.date)}
             </text>
           )}
@@ -143,25 +146,24 @@ export default function WeightChart({ points, targetKg }: Props) {
                 x2={W - M.right}
                 y1={y(targetKg)}
                 y2={y(targetKg)}
-                stroke={REFERENCE}
+               
                 strokeWidth="1.5"
-                strokeDasharray="6 4"
-              />
-              <text x={M.left + 4} y={y(targetKg) - 4} fontSize="9" fill={REFERENCE}>
+                strokeDasharray="6 4" style={{ stroke: REFERENCE }} />
+              <text x={M.left + 4} y={y(targetKg) - 4} fontSize="9" style={{ fill: REFERENCE }}>
                 Objectif {formatKg(targetKg)} kg
               </text>
             </g>
           )}
 
           {points.map((p) => (
-            <circle key={p.date} cx={x(p.date)} cy={y(p.kg)} r="3" fill={RAW} stroke={SURFACE} strokeWidth="1.5" />
+            <circle key={p.date} cx={x(p.date)} cy={y(p.kg)} r="3" strokeWidth="1.5" style={{ fill: RAW, stroke: SURFACE }} />
           ))}
 
           {points.length > 1 && (
-            <path d={trendPath} fill="none" stroke={TREND} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            <path d={trendPath} fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ stroke: TREND }} />
           )}
-          <circle cx={x(last.date)} cy={y(last.trend)} r="4" fill={TREND} stroke={SURFACE} strokeWidth="2" />
-          <text x={x(last.date) + 7} y={y(last.trend) + 3} fontSize="10" fontWeight="600" fill="#E2E8F0">
+          <circle cx={x(last.date)} cy={y(last.trend)} r="4" strokeWidth="2" style={{ fill: TREND, stroke: SURFACE }} />
+          <text x={x(last.date) + 7} y={y(last.trend) + 3} fontSize="10" fontWeight="600" style={{ fill: VALUE }}>
             {formatKg(last.trend)}
           </text>
 
@@ -175,8 +177,8 @@ export default function WeightChart({ points, targetKg }: Props) {
                 stroke="rgba(255,255,255,0.25)"
                 strokeWidth="1"
               />
-              <circle cx={x(hovered.date)} cy={y(hovered.kg)} r="4.5" fill={RAW} stroke={SURFACE} strokeWidth="2" />
-              <circle cx={x(hovered.date)} cy={y(hovered.trend)} r="4.5" fill={TREND} stroke={SURFACE} strokeWidth="2" />
+              <circle cx={x(hovered.date)} cy={y(hovered.kg)} r="4.5" strokeWidth="2" style={{ fill: RAW, stroke: SURFACE }} />
+              <circle cx={x(hovered.date)} cy={y(hovered.trend)} r="4.5" strokeWidth="2" style={{ fill: TREND, stroke: SURFACE }} />
             </g>
           )}
 

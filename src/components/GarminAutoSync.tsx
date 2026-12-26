@@ -2,12 +2,53 @@ import { useEffect, useState } from 'react';
 import { useStore } from '../store/useStore';
 import { useCoachStore } from '../store/useCoachStore';
 import { parseGarminFile } from '../garmin';
+import { decryptFile, isEncryptedFile } from '../vault';
+import { useVerrou } from './VerrouGate';
 import { CloseIcon, UploadIcon } from './icons';
 
-/** Déposé par le script de synchronisation, réécrit à chaque envoi. */
+/** Archive : déposée depuis le PC par le script de synchronisation. */
 const GARMIN = { file: 'garmin-data.json', label: 'Garmin' };
+/**
+ * Dernières activités, réécrites plusieurs fois par jour par la synchro
+ * automatique (GitHub Actions). Fichier à part : la synchro ne peut pas relire
+ * l'archive chiffrée pour la compléter, elle ne doit donc pas l'écraser.
+ */
+const GARMIN_RECENT = { file: 'garmin-recent.json', label: 'Garmin' };
 /** Les séances reprises du carnet du téléphone : figées une fois pour toutes. */
 const CARNET = { file: 'carnet-notes.json', label: 'Carnet' };
+
+/**
+ * Rend le contenu lisible d'un fichier publié. Chiffré, il faut la clé de
+ * l'appareil ; sans elle, ou pour un autre verrou, on ne lit rien.
+ */
+async function readable(text: string, key: CryptoKey | null): Promise<string | null> {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  if (!isEncryptedFile(value)) return text;
+  if (!key) return null;
+  try {
+    return await decryptFile(value, key);
+  } catch {
+    return null;
+  }
+}
+
+/** Date du dernier fichier Garmin lu, affichée pour savoir si la synchro suit. */
+const LAST_SYNC_KEY = 'fitness-garmin-derniere-synchro';
+
+function markGarminSync(generatedAt: string) {
+  const previous = localStorage.getItem(LAST_SYNC_KEY);
+  // Garde la plus récente des deux sources (archive ou synchro automatique).
+  if (!previous || Date.parse(generatedAt) > Date.parse(previous)) localStorage.setItem(LAST_SYNC_KEY, generatedAt);
+}
+
+export function lastGarminSync(): string | null {
+  return localStorage.getItem(LAST_SYNC_KEY);
+}
 
 /** Le carnet ne bouge plus : une fois repris, inutile de le retélécharger. */
 function carnetDejaRepris(): boolean {
@@ -25,6 +66,7 @@ export default function GarminAutoSync() {
   const addRuns = useStore((s) => s.addRuns);
   const addWorkouts = useStore((s) => s.addWorkouts);
   const ingestDaily = useCoachStore((s) => s.ingestDaily);
+  const { privateKey } = useVerrou();
   const [summary, setSummary] = useState<{ sources: string; text: string } | null>(null);
 
   useEffect(() => {
@@ -40,8 +82,9 @@ export default function GarminAutoSync() {
         // Pas encore de fichier publié : rien à faire.
         if (!response.ok) return nothing;
 
-        const result = parseGarminFile(file, await response.text());
-        if (cancelled) return nothing;
+        const content = await readable(await response.text(), privateKey);
+        if (cancelled || content === null) return nothing;
+        const result = parseGarminFile(file, content);
 
         const addedRuns = addRuns(
           result.runs.map((r) => ({
@@ -54,8 +97,10 @@ export default function GarminAutoSync() {
             sport: r.sport,
             source: 'garmin' as const,
             externalId: r.externalId,
+            bestEfforts: r.bestEfforts,
           }))
         );
+        if (file !== CARNET.file && result.generatedAt) markGarminSync(result.generatedAt);
         // Pas, sommeil et poids de la montre, pour l'onglet Coach.
         const daily = ingestDaily(result.daily ?? []);
         return { runs: addedRuns, workouts: addWorkouts(result.workouts), days: daily.days };
@@ -67,7 +112,7 @@ export default function GarminAutoSync() {
     }
 
     async function sync() {
-      const sources = carnetDejaRepris() ? [GARMIN] : [GARMIN, CARNET];
+      const sources = carnetDejaRepris() ? [GARMIN, GARMIN_RECENT] : [GARMIN, GARMIN_RECENT, CARNET];
       const contributors: string[] = [];
       let runs = 0;
       let workouts = 0;
@@ -79,7 +124,7 @@ export default function GarminAutoSync() {
         runs += added.runs;
         workouts += added.workouts;
         days += added.days;
-        if (added.runs + added.workouts + added.days > 0) contributors.push(label);
+        if (added.runs + added.workouts + added.days > 0 && !contributors.includes(label)) contributors.push(label);
       }
 
       if (runs + workouts === 0 && days === 0) return;
@@ -99,7 +144,7 @@ export default function GarminAutoSync() {
     return () => {
       cancelled = true;
     };
-  }, [addRuns, addWorkouts, ingestDaily]);
+  }, [addRuns, addWorkouts, ingestDaily, privateKey]);
 
   if (!summary) return null;
 

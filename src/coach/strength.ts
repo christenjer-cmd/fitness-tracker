@@ -10,7 +10,7 @@
 
 import type { Equipment, SetEntry, WorkoutSession } from '../types';
 import { addDays } from './plan';
-import { TEMPLATES } from './program';
+import { KEY_LIFTS as PROGRAM_KEY_LIFTS, TEMPLATES, type TemplateExercise } from './program';
 import { toLocalISODate } from '../utils';
 
 export function parseRange(range: string): { low: number; high: number } {
@@ -92,10 +92,15 @@ export function progressionFor(
   };
 }
 
-/** Fourchette du programme pour un exercice d'une séance A ou B. */
+/** Fourchette du programme pour un exercice d'une séance du programme. */
 export function templateRange(templateId: string | undefined, exerciseId: string): string | undefined {
+  return templateExercise(templateId, exerciseId)?.reps;
+}
+
+/** Consigne complète du programme pour un exercice d'une séance. */
+export function templateExercise(templateId: string | undefined, exerciseId: string): TemplateExercise | undefined {
   const template = TEMPLATES.find((t) => t.id === templateId);
-  return template?.exercises.find((e) => e.exerciseId === exerciseId)?.reps;
+  return template?.exercises.find((e) => e.exerciseId === exerciseId);
 }
 
 /* ---------- force estimée ---------- */
@@ -109,17 +114,8 @@ export function estimatedMax(weightKg: number, reps: number): number {
   return weightKg * (1 + reps / 30);
 }
 
-/** Exercices de base suivis : les polyarticulaires du programme. */
-export const KEY_LIFTS = [
-  'squat',
-  'presse-a-cuisses',
-  'developpe-couche-halteres',
-  'developpe-incline-halteres',
-  'tirage-vertical',
-  'tirage-horizontal',
-  'souleve-de-terre-roumain',
-  'developpe-militaire-halteres',
-];
+/** Exercices de base suivis : les polyarticulaires du programme de la version. */
+export const KEY_LIFTS = PROGRAM_KEY_LIFTS;
 
 export interface LiftPoint {
   date: string;

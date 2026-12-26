@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import GarminImport from '../components/GarminImport';
+import VerrouCard from '../components/VerrouCard';
+import StatsView from '../components/stats/StatsView';
+import { IS_ROSE } from '../variant';
 import ExerciseManager from '../components/ExerciseManager';
 import ActivityProgress from '../components/ActivityProgress';
 import { useStore } from '../store/useStore';
@@ -21,7 +24,7 @@ export default function HistoryPage() {
   const allExercises = useStore((s) => s.allExercises);
   const exercisesById = Object.fromEntries(allExercises().map((e) => [e.id, e]));
 
-  const [tab, setTab] = useState<'seances' | 'progression' | 'exercices'>('seances');
+  const [tab, setTab] = useState<'stats' | 'seances' | 'progression' | 'exercices'>('stats');
   const [progressScope, setProgressScope] = useState<'muscu' | 'course' | 'cardio'>('muscu');
   const maxHeartRate = useStore((s) => s.maxHeartRate);
   const setMaxHeartRate = useStore((s) => s.setMaxHeartRate);
@@ -88,7 +91,7 @@ export default function HistoryPage() {
   return (
     <div className="space-y-4 animate-fade-in">
       <div className="flex gap-1.5 p-1 bg-surface-sunken border border-line rounded-2xl">
-        {(['seances', 'progression', 'exercices'] as const).map((t) => (
+        {(['stats', 'seances', 'progression', 'exercices'] as const).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -96,10 +99,12 @@ export default function HistoryPage() {
               tab === t ? 'bg-surface-raised text-accent shadow-card' : 'text-slate-500'
             }`}
           >
-            {t === 'seances' ? 'Séances' : t === 'progression' ? 'Progression' : 'Exercices'}
+            {t === 'stats' ? 'Stats' : t === 'seances' ? 'Séances' : t === 'progression' ? 'Progression' : 'Exercices'}
           </button>
         ))}
       </div>
+
+      {tab === 'stats' && <StatsView />}
 
       {tab === 'seances' && (
         <div className="space-y-2">
@@ -329,7 +334,7 @@ export default function HistoryPage() {
 
       {tab === 'exercices' && <ExerciseManager />}
 
-      <GarminImport />
+      {!IS_ROSE && <GarminImport />}
 
       <div className="pt-2 space-y-2.5">
         <div className="h-px bg-line" />
@@ -404,6 +409,9 @@ export default function HistoryPage() {
           {runs.length} courses · {workouts.length} séances enregistrées
         </p>
       </div>
+
+      {/* La version rose ne publie rien en ligne : pas de verrou à poser. */}
+      {!IS_ROSE && <VerrouCard />}
     </div>
   );
 }

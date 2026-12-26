@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { themeColor } from '../theme';
 import { Link } from 'react-router-dom';
 import { useCoachStore } from '../store/useCoachStore';
 import { useCoach } from '../coach/useCoach';
@@ -23,18 +24,18 @@ function Ring({ value, target }: { value: number; target: number }) {
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
       <defs>
         <linearGradient id="kcal-ring" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#4ADE80" />
-          <stop offset="100%" stopColor="#22D3EE" />
+          <stop offset="0%" style={{ stopColor: themeColor('accent-light') }} />
+          <stop offset="100%" style={{ stopColor: themeColor('cyan') }} />
         </linearGradient>
       </defs>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="8" />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth="8" style={{ stroke: themeColor('white', 0.07) }} />
       {ratio > 0 && (
         <circle
           cx={size / 2}
           cy={size / 2}
           r={r}
           fill="none"
-          stroke={over ? '#FBBF24' : 'url(#kcal-ring)'}
+          style={{ stroke: over ? themeColor('warn') : 'url(#kcal-ring)' }}
           strokeWidth="8"
           strokeLinecap="round"
           strokeDasharray={`${ratio * c} ${c}`}

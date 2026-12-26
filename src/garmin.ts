@@ -1,7 +1,7 @@
 // Import des courses depuis Garmin Connect.
 // Formats acceptés : .tcx et .gpx (export d'une activité), .csv (export de la liste d'activités).
 
-import type { ImportedWorkout, RunSport } from './types';
+import type { BestEfforts, ImportedWorkout, RunSport } from './types';
 import type { DailyMetrics } from './types/coach';
 
 export interface ParsedRun {
@@ -12,9 +12,12 @@ export interface ParsedRun {
   durationMin: number;
   avgHeartRate?: number;
   notes?: string;
+  bestEfforts?: BestEfforts;
 }
 
 export interface ParseResult {
+  /** Date de création du fichier de synchronisation, quand il en porte une. */
+  generatedAt?: string;
   runs: ParsedRun[];
   /** Séances de musculation, présentes uniquement dans les fichiers de synchronisation. */
   workouts: ImportedWorkout[];
@@ -397,6 +400,16 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+function parseBestEfforts(value: unknown): BestEfforts | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const efforts: BestEfforts = {};
+  for (const key of ['1k', '5k', '10k', 'semi'] as const) {
+    const seconds = (value as Record<string, unknown>)[key];
+    if (isFiniteNumber(seconds) && seconds > 0) efforts[key] = seconds;
+  }
+  return Object.keys(efforts).length > 0 ? efforts : undefined;
+}
+
 function parseSyncJson(content: string): ParseResult {
   const data = JSON.parse(content) as Record<string, unknown>;
   const errors: string[] = [];
@@ -442,6 +455,7 @@ function parseSyncJson(content: string): ParseResult {
       durationMin: r.durationMin,
       avgHeartRate: isFiniteNumber(r.avgHeartRate) ? r.avgHeartRate : undefined,
       notes: typeof r.notes === 'string' ? r.notes : undefined,
+      bestEfforts: parseBestEfforts(r.bestEfforts),
     });
   });
 
@@ -477,7 +491,8 @@ function parseSyncJson(content: string): ParseResult {
     });
   });
 
-  return { runs, workouts, daily, errors };
+  const generatedAt = typeof data.generatedAt === 'string' ? data.generatedAt : undefined;
+  return { generatedAt, runs, workouts, daily, errors };
 }
 
 /* ---------- point d'entrée ---------- */

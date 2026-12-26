@@ -6,7 +6,7 @@ import { CheckIcon, CloseIcon, DumbbellIcon, PlusIcon } from '../components/icon
 import { LiftIllustration } from '../components/illustrations';
 import WeekSummary from '../components/WeekSummary';
 import { formatDate, formatDuration } from '../utils';
-import { progressionFor, templateRange } from '../coach/strength';
+import { progressionFor, templateExercise } from '../coach/strength';
 import { currentPhase, todayISO } from '../coach/plan';
 import { useCoachStore } from '../store/useCoachStore';
 
@@ -146,7 +146,8 @@ export default function WorkoutPage() {
         const ex = exercisesById[we.exerciseId];
         const prev = lastPerformance(we.exerciseId);
         // Séance du programme : on rappelle la fourchette et la progression visée.
-        const range = templateRange(activeWorkout.templateId, we.exerciseId);
+        const prescription = templateExercise(activeWorkout.templateId, we.exerciseId);
+        const range = prescription?.reps;
         const hint = range ? progressionFor(range, prev?.sets, ex?.equipment) : undefined;
         return (
           <div key={we.id} className="card p-4 animate-fade-up">
@@ -167,14 +168,23 @@ export default function WorkoutPage() {
                 {prev.sets.map((s) => `${s.weightKg}×${s.reps}`).join(' · ')}
               </p>
             )}
-            {hint && range && (
+            {prescription?.seconds && (
+              <p className="text-xs mb-3 text-slate-400">
+                <span className="text-slate-600">Durée {range} s{prescription.perSide ? ' par côté' : ''} · </span>
+                Note les secondes tenues dans la case des répétitions.
+              </p>
+            )}
+            {hint && range && !prescription?.seconds && (
               <p className={`text-xs mb-3 ${hint.kind === 'charge' && !inReprise ? 'text-accent' : 'text-slate-400'}`}>
-                <span className="text-slate-600">Fourchette {range} · </span>
+                <span className="text-slate-600">Fourchette {range}{prescription?.perSide ? ' par côté' : ''} · </span>
                 {inReprise
-                  ? 'Reprise : garde 3 répétitions en réserve, la charge montera à partir de la semaine 3.'
+                  ? ex?.equipment === 'poids-du-corps'
+                    ? 'Reprise : garde 3 répétitions en réserve.'
+                    : 'Reprise : garde 3 répétitions en réserve, la charge montera à partir de la semaine 3.'
                   : hint.message}
               </p>
             )}
+            {prescription?.note && <p className="text-[11px] text-slate-500 -mt-2 mb-3 leading-relaxed">{prescription.note}</p>}
 
             <div className="space-y-2">
               {we.sets.map((s, i) => (

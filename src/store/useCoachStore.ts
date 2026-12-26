@@ -14,6 +14,7 @@ import type {
 } from '../types/coach';
 import { FOODS } from '../data/foods';
 import { toLocalISODate } from '../utils';
+import { storageName } from '../variant';
 
 function shiftDate(iso: string, days: number): string {
   const d = new Date(`${iso}T12:00:00`);
@@ -215,6 +216,6 @@ export const useCoachStore = create<CoachState>()(
       snoozeBackup: (until) => set({ backupSnoozedUntil: until }),
       setMonthlySeen: (month) => set({ monthlySeen: month }),
     }),
-    { name: 'fitness-coach-storage', version: 1 }
+    { name: storageName('fitness-coach-storage'), version: 1 }
   )
 );

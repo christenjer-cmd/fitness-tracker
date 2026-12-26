@@ -8,14 +8,20 @@
  * reconnecter à chaque exécution.
  *
  * Le fichier contient aussi, jour par jour, les pas, la durée de sommeil et
- * le poids, que l'onglet Coach utilise. Ce sont des données de santé : avec
- * --publish, le fichier part sur un dépôt public, elles n'y sont donc ajoutées
- * que si --sante est demandé explicitement.
+ * le poids, que l'onglet Coach utilise.
+ *
+ * Tout fichier écrit dans public/ part sur un dépôt public. Si un verrou est
+ * posé (public/verrou.json, créé depuis l'app), le fichier y est chiffré :
+ * seule l'app, avec le mot de passe, peut le relire, et les données de santé
+ * peuvent donc y figurer. Sans verrou, elles n'y sont ajoutées que si --sante
+ * est demandé explicitement.
  *
  * Usage :
  *   node scripts/garmin-sync.mjs
  *   node scripts/garmin-sync.mjs --limit 50 --out mes-activites.json
- *   node scripts/garmin-sync.mjs --publish --sante
+ *   node scripts/garmin-sync.mjs --publish
+ *   node scripts/garmin-sync.mjs --out public/garmin-recent.json --exiger-verrou
+ *       (ce que lance GitHub toutes les quelques heures)
  */
 
 import fs from 'node:fs';
@@ -26,12 +32,14 @@ import { fileURLToPath } from 'node:url';
 // garmin-connect est un module CommonJS : selon la version de Node, l'import
 // nommé échoue. L'import par défaut fonctionne partout.
 import garminConnect from 'garmin-connect';
+import { readVerrou, writeEncrypted } from './lib/chiffrement.mjs';
 
 const { GarminConnect } = garminConnect;
 
 const projectRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TOKEN_DIR = path.join(projectRoot, '.garmin-tokens');
 const CREDENTIALS_FILE = path.join(projectRoot, 'garmin.local.json');
+const PUBLIC_DIR = path.join(projectRoot, 'public');
 
 /* ---------- arguments ---------- */
 
@@ -44,6 +52,7 @@ function parseArgs(argv) {
     sante: false,
     sansSante: false,
     joursSante: 14,
+    exigerVerrou: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const next = () => argv[++i];
@@ -54,6 +63,7 @@ function parseArgs(argv) {
     else if (argv[i] === '--sante') args.sante = true;
     else if (argv[i] === '--sans-sante') args.sansSante = true;
     else if (argv[i] === '--jours-sante') args.joursSante = Number(next());
+    else if (argv[i] === '--exiger-verrou') args.exigerVerrou = true;
     else if (argv[i] === '--help') args.help = true;
   }
   // En mode publication, le fichier va dans public/ pour être servi par le site.
@@ -192,7 +202,23 @@ export function toRun(activity) {
     durationMin: round(durationMin, 1),
     avgHeartRate: activity.averageHR ? Math.round(activity.averageHR) : undefined,
     notes: activity.activityName || undefined,
+    ...(sport === 'course' ? bestEfforts(activity) : {}),
   };
+}
+
+/**
+ * Meilleurs passages chronométrés par la montre au cours d'une course (en
+ * secondes), quand Garmin les fournit : ils font les records 1 km, 5 km, 10 km.
+ */
+const SPLITS = { fastestSplit_1000: '1k', fastestSplit_5000: '5k', fastestSplit_10000: '10k', fastestSplit_21098: 'semi' };
+
+export function bestEfforts(activity) {
+  const efforts = {};
+  for (const [field, key] of Object.entries(SPLITS)) {
+    const seconds = Number(activity[field]);
+    if (Number.isFinite(seconds) && seconds > 0) efforts[key] = round(seconds, 1);
+  }
+  return Object.keys(efforts).length > 0 ? { bestEfforts: efforts } : {};
 }
 
 export function toWorkout(activity, exerciseSets) {
@@ -316,10 +342,28 @@ function cleanErrorMessage(error) {
 
 // Dépose le fichier sur le dépôt : GitHub reconstruit le site, et l'app va
 // ensuite lire les données toute seule à son ouverture.
-export function publishToGitHub(filePath) {
-  const git = (...gitArgs) =>
-    execFileSync('git', gitArgs, { cwd: projectRoot, encoding: 'utf8', stdio: 'pipe' });
+const git = (...gitArgs) =>
+  execFileSync('git', gitArgs, { cwd: projectRoot, encoding: 'utf8', stdio: 'pipe' });
 
+/**
+ * Remet le dossier à jour avant de publier : sinon GitHub refuse l'envoi dès
+ * que le dépôt a avancé, et le verrou posé depuis l'app ne serait pas connu.
+ */
+export function updateFromGitHub() {
+  try {
+    const branch = git('rev-parse', '--abbrev-ref', 'HEAD').trim();
+    git('pull', '--ff-only', 'origin', branch);
+    return true;
+  } catch (error) {
+    console.error('');
+    console.error('Impossible de mettre le dossier à jour depuis GitHub :');
+    console.error(`  ${String(error.stderr || error.message).trim().split('\n')[0]}`);
+    console.error('Le dossier a probablement des modifications locales. Rien n\'a été publié.');
+    return false;
+  }
+}
+
+export function publishToGitHub(filePath) {
   const relative = path.relative(projectRoot, filePath).split(path.sep).join('/');
 
   const pending = git('status', '--porcelain', '--', relative).trim();
@@ -349,13 +393,24 @@ async function main() {
         '  --limit <n>     nombre d\'activités à examiner (30 par défaut)',
         '  --days <n>      ne garder que les n derniers jours',
         '  --out <fichier> chemin du fichier de sortie',
+        '  --exiger-verrou ne rien écrire dans public/ sans mot de passe posé',
         '',
         '  Pas, sommeil et poids (onglet Coach) :',
         '  --jours-sante <n>  nombre de jours à récupérer (14 par défaut)',
-        '  --sante            les inclure aussi avec --publish (le fichier devient public)',
+        '  --sante            les inclure en clair dans public/ même sans mot de passe',
         '  --sans-sante       ne pas les récupérer du tout',
       ].join('\n')
     );
+    return;
+  }
+
+  // Le fichier part-il sur le dépôt public ? Si oui, chiffré dès qu'un verrou existe.
+  const intoPublic = path.resolve(args.out).startsWith(PUBLIC_DIR + path.sep);
+  if (args.publish && !updateFromGitHub()) process.exit(1);
+  const verrou = intoPublic ? readVerrou(PUBLIC_DIR) : null;
+  if (intoPublic && !verrou && args.exigerVerrou) {
+    console.log('Pas de verrou (public/verrou.json) : rien n\'est publié en clair.');
+    console.log("Choisis d'abord un mot de passe dans l'app, onglet Historique.");
     return;
   }
 
@@ -439,9 +494,9 @@ async function main() {
     ignored.push(`${activity.activityId} (${typeKey || 'type inconnu'}, non pris en charge)`);
   }
 
-  // Données de santé : toujours dans un fichier local, jamais dans le fichier
-  // public sans accord explicite.
-  const wantDaily = !args.sansSante && (!args.publish || args.sante);
+  // Données de santé : dans un fichier local ou chiffré, jamais dans un fichier
+  // public en clair sans accord explicite.
+  const wantDaily = !args.sansSante && (!intoPublic || !!verrou || args.sante);
   let daily = [];
   if (wantDaily && args.joursSante > 0) {
     console.log(`Récupération des pas, du sommeil et du poids des ${args.joursSante} derniers jours...`);
@@ -459,7 +514,8 @@ async function main() {
   };
 
   fs.mkdirSync(path.dirname(args.out), { recursive: true });
-  fs.writeFileSync(args.out, JSON.stringify(payload, null, 2), 'utf8');
+  if (verrou) await writeEncrypted(args.out, payload, verrou);
+  else fs.writeFileSync(args.out, JSON.stringify(payload, null, 2), 'utf8');
 
   console.log('');
   console.log(`${runs.length} course(s) et ${workouts.length} séance(s) de musculation.`);
@@ -473,17 +529,21 @@ async function main() {
       `Santé : ${counts.steps} jour(s) avec des pas, ${counts.sleep} avec le sommeil, ${counts.weight} avec une pesée.`
     );
   }
-  if (args.publish && args.sante && daily.length > 0) {
+  if (verrou) {
+    console.log('Fichier chiffré : seule l\'app, avec ton mot de passe, peut le lire.');
+  } else if (intoPublic && args.sante && daily.length > 0) {
     console.log('');
-    console.log('ATTENTION : pas, sommeil et poids sont dans le fichier publié.');
+    console.log('ATTENTION : pas, sommeil et poids sont dans le fichier publié, en clair.');
     console.log('Le dépôt est public : n\'importe qui connaissant l\'adresse peut les lire.');
-  } else if (args.publish && !args.sansSante) {
+  } else if (intoPublic && !args.sansSante) {
     console.log('');
-    console.log('Pas, sommeil et poids non publiés (le dépôt est public).');
-    console.log('Pour les envoyer quand même : ajoute --sante.');
-    console.log('Sinon, lance la synchro sans --publish et importe le fichier dans l\'app.');
+    console.log('Pas, sommeil et poids non publiés : le dépôt est public et aucun mot de passe');
+    console.log("n'est encore posé. Choisis-en un dans l'app (onglet Historique) pour les inclure.");
   }
-  if (ignored.length > 0) {
+  if (ignored.length > 0 && process.env.CI) {
+    // Sur GitHub, le journal d'exécution est public : pas de détail par activité.
+    console.log(`${ignored.length} activité(s) ignorée(s).`);
+  } else if (ignored.length > 0) {
     console.log(`${ignored.length} activité(s) ignorée(s) :`);
     ignored.slice(0, 10).forEach((line) => console.log(`  - ${line}`));
     if (ignored.length > 10) console.log(`  ... et ${ignored.length - 10} autres`);

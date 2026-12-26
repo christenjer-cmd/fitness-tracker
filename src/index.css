@@ -3,6 +3,150 @@
 @tailwind utilities;
 
 @layer base {
+  /*
+   * Palette en variables « r g b » (voir tailwind.config.js).
+   * Version d'origine : fond sombre, vert néon et cyan. Ce sont les teintes
+   * Tailwind par défaut, rien ne change à l'écran.
+   */
+  :root {
+    --c-white: 255 255 255;
+    --c-black: 0 0 0;
+    --c-slate-50: 248 250 252;
+    --c-slate-100: 241 245 249;
+    --c-slate-200: 226 232 240;
+    --c-slate-300: 203 213 225;
+    --c-slate-400: 148 163 184;
+    --c-slate-500: 100 116 139;
+    --c-slate-600: 71 85 105;
+    --c-slate-700: 51 65 85;
+    --c-slate-800: 30 41 59;
+    --c-slate-900: 15 23 42;
+    --c-slate-950: 2 6 23;
+    --c-amber-200: 253 230 138;
+    --c-amber-300: 252 211 77;
+    --c-amber-400: 251 191 36;
+    --c-emerald-300: 110 231 183;
+    --c-emerald-400: 52 211 153;
+    --c-green-600: 22 163 74;
+    --c-lime-300: 190 242 100;
+    --c-lime-400: 163 230 53;
+    --c-red-400: 248 113 113;
+    --c-rose-300: 253 164 175;
+    --c-rose-400: 251 113 133;
+    --c-sky-300: 125 211 252;
+    --c-sky-400: 56 189 248;
+    --c-ink: 10 14 19;
+    --c-ink-soft: 15 21 28;
+    --c-surface: 20 28 37;
+    --c-surface-raised: 27 36 47;
+    --c-surface-sunken: 13 19 26;
+    --c-line: rgba(255, 255, 255, 0.07);
+    --c-accent: 34 197 94;
+    --c-accent-light: 74 222 128;
+    --c-accent-dark: 22 163 74;
+    --c-accent-ink: 4 33 15;
+    --c-cyan: 34 211 238;
+    --c-cyan-soft: 103 232 249;
+    /* Les trois halos qui dérivent derrière l'interface. */
+    --c-halo-a: 34 197 94;
+    --c-halo-b: 34 211 238;
+    --c-halo: 20 184 166;
+    /* Graphique du poids : tendance un cran plus sombre que l'accent, et
+       anneau des points couleur de la carte. */
+    --c-chart-trend: 29 185 84;
+    --c-chart-surface: 15 21 28;
+    --c-warn: 251 191 36;
+
+    --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.7);
+    --shadow-glow: 0 6px 20px -6px rgba(34, 197, 94, 0.55);
+    --shadow-nav: 0 -8px 24px -12px rgba(0, 0, 0, 0.9);
+
+    /* Grille fine à peine perceptible : donne une texture technique au fond. */
+    --body-texture: linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+    --body-texture-size: 44px 44px;
+    --card-sheen: linear-gradient(
+      90deg,
+      transparent,
+      rgba(255, 255, 255, 0.16) 30%,
+      rgba(34, 211, 238, 0.28) 50%,
+      rgba(255, 255, 255, 0.16) 70%,
+      transparent
+    );
+    --gradient-primary: linear-gradient(115deg, #4ade80 0%, #22c55e 45%, #14b8a6 78%, #22d3ee 100%);
+    --gradient-chip: linear-gradient(115deg, #4ade80, #22c55e 60%, #22d3ee);
+    --gradient-text: linear-gradient(115deg, #4ade80, #22c55e 45%, #67e8f9);
+    --radius-card: 1rem;
+    color-scheme: dark;
+  }
+
+  /*
+   * Version rose : claire et douce. Fond rose poudré à petits pois, cartes
+   * blanches aux ombres rosées, rose framboise et lilas, police arrondie.
+   * Les textes restent en prune foncée pour être lisibles (contraste vérifié).
+   */
+  [data-theme='rose'] {
+    --c-white: 131 46 96;
+    --c-black: 236 72 153;
+    --c-slate-50: 36 14 29;
+    --c-slate-100: 58 22 46;
+    --c-slate-200: 72 30 58;
+    --c-slate-300: 90 44 74;
+    --c-slate-400: 112 66 96;
+    --c-slate-500: 133 90 118;
+    --c-slate-600: 146 106 132;
+    --c-slate-700: 196 164 184;
+    --c-slate-800: 232 212 224;
+    --c-slate-900: 246 234 241;
+    --c-slate-950: 251 244 248;
+    --c-amber-200: 146 64 14;
+    --c-amber-300: 180 83 9;
+    --c-amber-400: 217 119 6;
+    --c-emerald-300: 4 120 87;
+    --c-emerald-400: 5 150 105;
+    --c-lime-300: 77 124 15;
+    --c-lime-400: 101 163 13;
+    --c-red-400: 220 38 38;
+    --c-rose-300: 225 29 72;
+    --c-rose-400: 190 18 60;
+    --c-sky-300: 3 105 161;
+    --c-sky-400: 2 132 199;
+    --c-ink: 255 246 249;
+    --c-ink-soft: 255 239 245;
+    --c-surface: 255 255 255;
+    --c-surface-raised: 255 255 255;
+    --c-surface-sunken: 252 232 240;
+    --c-line: rgba(219, 39, 119, 0.12);
+    --c-accent: 219 39 119;
+    --c-accent-light: 244 114 182;
+    --c-accent-dark: 190 24 93;
+    --c-accent-ink: 255 255 255;
+    --c-cyan: 192 132 252;
+    --c-cyan-soft: 124 58 237;
+    --c-halo-a: 244 114 182;
+    --c-halo-b: 192 132 252;
+    --c-halo: 253 186 116;
+    --c-chart-trend: 219 39 119;
+    --c-chart-surface: 255 255 255;
+    --c-warn: 217 119 6;
+
+    --font-sans: 'Nunito Variable', 'Nunito', ui-rounded, 'SF Pro Rounded', system-ui, -apple-system, sans-serif;
+    --shadow-card: 0 1px 2px rgba(190, 24, 93, 0.06), 0 10px 28px -14px rgba(219, 39, 119, 0.28);
+    --shadow-glow: 0 8px 22px -8px rgba(236, 72, 153, 0.55);
+    --shadow-nav: 0 -6px 24px -12px rgba(219, 39, 119, 0.35);
+
+    /* Petits pois roses, très légers. */
+    --body-texture: radial-gradient(rgba(236, 72, 153, 0.1) 1.2px, transparent 1.6px);
+    --body-texture-size: 22px 22px;
+    --card-sheen: linear-gradient(90deg, transparent, rgba(244, 114, 182, 0.45) 35%, rgba(192, 132, 252, 0.45) 65%, transparent);
+    --gradient-primary: linear-gradient(115deg, #f9a8d4 0%, #f472b6 40%, #ec4899 70%, #c084fc 100%);
+    --gradient-chip: linear-gradient(115deg, #f472b6, #ec4899 55%, #c084fc);
+    --gradient-text: linear-gradient(115deg, #ec4899, #db2777 45%, #a855f7);
+    --radius-card: 1.5rem;
+    color-scheme: light;
+  }
+
   html,
   body {
     -webkit-tap-highlight-color: transparent;
@@ -10,10 +154,8 @@
 
   body {
     @apply bg-ink text-slate-100 antialiased;
-    /* Grille fine à peine perceptible : donne une texture technique au fond. */
-    background-image: linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
-    background-size: 44px 44px;
+    background-image: var(--body-texture);
+    background-size: var(--body-texture-size);
     background-attachment: fixed;
   }
 
@@ -51,27 +193,30 @@
 @layer components {
   /* Carte en verre : fond translucide, liseré clair en haut pour capter la lumière. */
   .card {
-    @apply relative rounded-2xl border border-white/[0.07] bg-white/[0.025] shadow-card
+    @apply relative border border-white/[0.07] bg-white/[0.025] shadow-card
            backdrop-blur-sm overflow-hidden;
+    border-radius: var(--radius-card);
+  }
+  /* Sur fond clair, une carte se détache par le blanc et l'ombre, pas par un voile. */
+  [data-theme='rose'] .card {
+    background-color: rgba(255, 255, 255, 0.86);
+    border-color: rgba(244, 114, 182, 0.22);
   }
   .card::before {
     content: '';
     @apply absolute inset-x-0 top-0 h-px pointer-events-none;
-    background: linear-gradient(
-      90deg,
-      transparent,
-      rgba(255, 255, 255, 0.16) 30%,
-      rgba(34, 211, 238, 0.28) 50%,
-      rgba(255, 255, 255, 0.16) 70%,
-      transparent
-    );
+    background: var(--card-sheen);
   }
 
   /* Carte mise en avant : le liseré devient un halo coloré complet. */
   .card-glow {
     @apply card;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 18px 40px -24px rgba(34, 197, 94, 0.5);
-    border-color: rgba(34, 197, 94, 0.18);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 18px 40px -24px rgb(var(--c-accent) / 0.5);
+    border-color: rgb(var(--c-accent) / 0.18);
+  }
+  [data-theme='rose'] .card-glow {
+    box-shadow: 0 1px 2px rgba(190, 24, 93, 0.08), 0 18px 40px -20px rgba(236, 72, 153, 0.45);
+    border-color: rgba(236, 72, 153, 0.35);
   }
 
   .label-micro {
@@ -85,8 +230,8 @@
 
   .btn-primary {
     @apply btn relative overflow-hidden text-accent-ink;
-    background-image: linear-gradient(115deg, #4ade80 0%, #22c55e 45%, #14b8a6 78%, #22d3ee 100%);
-    box-shadow: 0 6px 22px -8px rgba(34, 197, 94, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+    background-image: var(--gradient-primary);
+    box-shadow: 0 6px 22px -8px rgb(var(--c-accent) / 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.3);
   }
 
   .btn-soft {
@@ -101,6 +246,18 @@
     @apply bg-black/30 border border-white/[0.08] rounded-xl text-slate-100 outline-none
            focus:border-accent/50 focus:ring-2 focus:ring-accent/15 transition;
   }
+  [data-theme='rose'] .field {
+    background-color: #fff;
+    border-color: rgba(244, 114, 182, 0.35);
+  }
+  /* Boutons plus ronds et plus doux dans la version rose. */
+  [data-theme='rose'] .btn {
+    border-radius: 9999px;
+  }
+  [data-theme='rose'] .btn-soft {
+    background-color: #fff;
+    border-color: rgba(244, 114, 182, 0.3);
+  }
   /* Un exemple ne doit pas passer pour une valeur déjà saisie. */
   .field::placeholder {
     @apply text-slate-500 font-normal;
@@ -114,13 +271,13 @@
   }
   .chip-on {
     @apply chip border-transparent text-accent-ink font-semibold;
-    background-image: linear-gradient(115deg, #4ade80, #22c55e 60%, #22d3ee);
+    background-image: var(--gradient-chip);
   }
 
   /* Texte en dégradé, réservé aux chiffres marquants. */
   .text-gradient {
     @apply bg-clip-text text-transparent;
-    background-image: linear-gradient(115deg, #4ade80, #22c55e 45%, #67e8f9);
+    background-image: var(--gradient-text);
   }
 
   .no-scrollbar {

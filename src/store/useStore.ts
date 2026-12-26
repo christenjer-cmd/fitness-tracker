@@ -9,6 +9,7 @@ import type {
   WorkoutSession,
 } from '../types';
 import { EXERCISES } from '../data/exercises';
+import { storageName } from '../variant';
 
 /** Libellés Garmin qui relèvent du cardio plutôt que de la course. */
 const CARDIO_LABEL = /marche|walk|hike|rando|tapis|treadmill|escalier|stair|ellipt/i;
@@ -432,7 +433,7 @@ export const useStore = create<StoreState>()(
       },
     }),
     {
-      name: 'fitness-tracker-storage',
+      name: storageName('fitness-tracker-storage'),
       version: 1,
       // Les activités enregistrées avant la séparation n'ont pas de champ sport.
       // Le libellé venu de Garmin permet de le deviner.

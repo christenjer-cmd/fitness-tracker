@@ -7,7 +7,9 @@ import CoachPage from './pages/CoachPage';
 import NutritionPage from './pages/NutritionPage';
 import Backdrop from './components/Backdrop';
 import GarminAutoSync from './components/GarminAutoSync';
+import { IS_ROSE } from './variant';
 import {
+  HeartIcon,
   CalendarIcon,
   CardioIcon,
   DumbbellIcon,
@@ -44,11 +46,23 @@ export default function App() {
       <header className="sticky top-0 z-20 bg-ink/60 backdrop-blur-xl">
         <div className="max-w-md mx-auto px-4 h-14 flex items-center gap-2.5">
           <span className="relative w-8 h-8 rounded-xl grid place-items-center border border-white/10 bg-white/[0.04]">
-            <DumbbellIcon className="w-[18px] h-[18px] text-accent" />
+            {IS_ROSE ? (
+              <HeartIcon className="w-[18px] h-[18px] text-accent" />
+            ) : (
+              <DumbbellIcon className="w-[18px] h-[18px] text-accent" />
+            )}
             <span className="absolute inset-0 rounded-xl bg-accent/10 blur-md -z-10" />
           </span>
           <h1 className="text-base font-bold tracking-tight">
-            Fitness<span className="text-gradient">Tracker</span>
+            {IS_ROSE ? (
+              <>
+                Ma <span className="text-gradient">forme</span>
+              </>
+            ) : (
+              <>
+                Fitness<span className="text-gradient">Tracker</span>
+              </>
+            )}
           </h1>
         </div>
         {/* Filet lumineux en bas d'en-tête, plus fin qu'une bordure pleine. */}
@@ -56,7 +70,8 @@ export default function App() {
       </header>
 
       <main className="flex-1 w-full max-w-md mx-auto px-4 pt-5 pb-32">
-        <GarminAutoSync />
+        {/* La version rose ne lit pas les données Garmin et le carnet publiés. */}
+        {!IS_ROSE && <GarminAutoSync />}
         <Routes>
           <Route path="/" element={<CoachPage />} />
           <Route path="/repas" element={<NutritionPage />} />

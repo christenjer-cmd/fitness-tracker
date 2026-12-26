@@ -1,3 +1,4 @@
+import { storageName } from '../variant';
 // Photos de progression, rangées dans IndexedDB : elles ne quittent jamais le
 // téléphone, sauf dans une sauvegarde exportée à la main.
 //
@@ -22,7 +23,7 @@ export interface ProgressPhoto {
   height: number;
 }
 
-const DB_NAME = 'fitness-photos';
+const DB_NAME = storageName('fitness-photos');
 const STORE = 'photos';
 const CHANGED = 'fitness-photos-changed';
 

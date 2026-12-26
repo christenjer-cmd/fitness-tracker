@@ -3,7 +3,8 @@ import type { CoachSummary } from '../../coach/useCoach';
 import { buildCalendar, downloadCalendar } from '../../coach/calendar';
 import { CalendarIcon, PauseIcon, PillIcon } from '../icons';
 import { ACTIVITY_LEVELS, DAY_LABELS, PACES, PHASES, formatKg, formatShort } from '../../coach/plan';
-import { TEMPLATES } from '../../coach/program';
+import { formatPrescription, PAIN_RULE, SESSION_LENGTH, TEMPLATES } from '../../coach/program';
+import { IS_ROSE } from '../../variant';
 import { useCoachStore } from '../../store/useCoachStore';
 import { useStore } from '../../store/useStore';
 
@@ -154,10 +155,11 @@ function Program({ week }: { week: number }) {
   const names = Object.fromEntries(allExercises().map((e) => [e.id, e.name]));
   return (
     <div className="card p-4">
-      <p className="label-micro mb-1">Programme corps entier</p>
+      <p className="label-micro mb-1">{IS_ROSE ? 'Programme doux pour les articulations' : 'Programme corps entier'}</p>
       <p className="text-xs text-slate-500 mb-3 leading-relaxed">
-        A et B en alternance. Avec 3 séances, chaque muscle reçoit une dizaine de séries par semaine,
-        le volume recommandé par l'ACSM en 2026.
+        {IS_ROSE
+          ? `Quatre séances qui tournent : corps entier, genoux et hanches, corps entier, dos et coudes. Chacune dure ${SESSION_LENGTH}, échauffement compris, et renforce les grands muscles en ménageant genoux, dos et coudes.`
+          : "A et B en alternance. Avec 3 séances, chaque muscle reçoit une dizaine de séries par semaine, le volume recommandé par l'ACSM en 2026."}
         {week <= 2 ? ' En reprise : 2 séries par exercice.' : ''}
       </p>
       <div className="space-y-3">
@@ -171,7 +173,7 @@ function Program({ week }: { week: number }) {
                 <li key={e.exerciseId} className="flex justify-between gap-2 text-xs">
                   <span className="text-slate-300">{names[e.exerciseId] ?? e.exerciseId}</span>
                   <span className="text-slate-500 tabular-nums shrink-0">
-                    {e.sets} × {e.reps}
+                    {formatPrescription(e, e.sets)}
                   </span>
                 </li>
               ))}
@@ -180,9 +182,11 @@ function Program({ week }: { week: number }) {
         ))}
       </div>
       <p className="text-[11px] text-slate-600 mt-3 leading-relaxed">
-        Repos de 1 min 30 à 3 min sur les gros exercices. Le cardio reste un bonus : 2 à 3 séances
-        modérées par semaine, à vélo de préférence, ne freinent pas la prise de muscle.
+        {IS_ROSE
+          ? 'Repos de 1 min à 1 min 30 entre les séries. Échauffe-toi 5 minutes (vélo, marche rapide) avant de commencer. Le vélo et la natation sont d’excellents compléments, doux pour les genoux.'
+          : 'Repos de 1 min 30 à 3 min sur les gros exercices. Le cardio reste un bonus : 2 à 3 séances modérées par semaine, à vélo de préférence, ne freinent pas la prise de muscle.'}
       </p>
+      {PAIN_RULE && <p className="text-[11px] text-slate-500 mt-2 leading-relaxed">{PAIN_RULE}</p>}
     </div>
   );
 }

@@ -149,6 +149,27 @@ export const EXERCISES: Exercise[] = [
   { id: 'calf-press', name: 'Calf press', muscleGroups: ['mollets'], equipment: 'machine' },
   { id: 'adducteur', name: 'Adducteur', muscleGroups: ['jambes'], equipment: 'machine' },
   { id: 'abducteur', name: 'Abducteur', muscleGroups: ['jambes', 'fessiers'], equipment: 'machine' },
+
+  // --- Doux pour les articulations : programme de la version rose ---
+  // Genoux, dos et coudes ménagés : amplitude contrôlée, buste appuyé, prises neutres.
+  { id: 'squat-gobelet-banc', name: 'Squat gobelet sur banc', muscleGroups: ['jambes', 'fessiers'], equipment: 'halteres' },
+  { id: 'step-up', name: 'Montée sur banc (step-up)', muscleGroups: ['jambes', 'fessiers'], equipment: 'halteres' },
+  { id: 'fente-arriere', name: 'Fente arrière', muscleGroups: ['jambes', 'fessiers'], equipment: 'halteres' },
+  { id: 'chaise-murale', name: 'Chaise contre le mur', muscleGroups: ['jambes'], equipment: 'poids-du-corps' },
+  { id: 'pont-fessier', name: 'Pont fessier', muscleGroups: ['fessiers', 'jambes'], equipment: 'poids-du-corps' },
+  { id: 'marche-laterale-elastique', name: 'Marche latérale à l’élastique', muscleGroups: ['fessiers'], equipment: 'elastique' },
+  { id: 'souleve-de-terre-roumain-halteres', name: 'Soulevé de terre roumain haltères', muscleGroups: ['jambes', 'fessiers', 'dos'], equipment: 'halteres' },
+  { id: 'pull-through-poulie', name: 'Pull-through à la poulie', muscleGroups: ['fessiers', 'jambes'], equipment: 'poulie' },
+  { id: 'rowing-buste-appuye', name: 'Rowing haltères buste appuyé', muscleGroups: ['dos', 'biceps'], equipment: 'halteres' },
+  { id: 'tirage-vertical-prise-neutre', name: 'Tirage vertical prise neutre', muscleGroups: ['dos', 'biceps'], equipment: 'poulie' },
+  { id: 'developpe-halteres-prise-neutre', name: 'Développé haltères prise neutre', muscleGroups: ['pectoraux', 'triceps', 'epaules'], equipment: 'halteres' },
+  { id: 'pompes-inclinees', name: 'Pompes inclinées (mains sur un banc)', muscleGroups: ['pectoraux', 'triceps'], equipment: 'poids-du-corps' },
+  { id: 'rotation-externe-elastique', name: 'Rotation externe à l’élastique', muscleGroups: ['epaules'], equipment: 'elastique' },
+  { id: 'extension-poignet-excentrique', name: 'Extension du poignet en excentrique', muscleGroups: ['avant-bras'], equipment: 'halteres' },
+  { id: 'bird-dog', name: 'Bird dog', muscleGroups: ['abdominaux', 'dos'], equipment: 'poids-du-corps' },
+  { id: 'dead-bug', name: 'Dead bug', muscleGroups: ['abdominaux'], equipment: 'poids-du-corps' },
+  { id: 'planche-laterale', name: 'Planche latérale', muscleGroups: ['abdominaux'], equipment: 'poids-du-corps' },
+  { id: 'pallof-press', name: 'Pallof press', muscleGroups: ['abdominaux'], equipment: 'poulie' },
 ];
 
 export const EQUIPMENT_LABELS: Record<Equipment, string> = {

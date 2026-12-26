@@ -71,6 +71,9 @@ export interface ImportedWorkout {
 /** 'cardio' regroupe marche, marche inclinée, tapis, escaliers, elliptique. */
 export type RunSport = 'course' | 'cardio';
 
+/** Meilleurs passages chronométrés par la montre pendant une course, en secondes. */
+export type BestEfforts = Partial<Record<'1k' | '5k' | '10k' | 'semi', number>>;
+
 export interface RunSession {
   id: string;
   date: string;
@@ -84,4 +87,5 @@ export interface RunSession {
   sport: RunSport;
   /** Identifiant de l'activité d'origine, pour ne pas réimporter deux fois le même fichier. */
   externalId?: string;
+  bestEfforts?: BestEfforts;
 }

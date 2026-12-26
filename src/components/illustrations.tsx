@@ -3,6 +3,8 @@
 // avec le thème. Chaque dégradé porte un identifiant unique pour éviter les
 // collisions quand plusieurs illustrations coexistent.
 
+import { themeColor } from '../theme';
+
 interface Props {
   className?: string;
 }
@@ -14,13 +16,13 @@ function Defs({ id }: { id: string }) {
           boîte englobante plate, et un dégradé calculé sur cette boîte dégénère,
           ce qui fait disparaître le trait. */}
       <linearGradient id={`${id}-stroke`} gradientUnits="userSpaceOnUse" x1="20" y1="20" x2="180" y2="120">
-        <stop offset="0%" stopColor="#4ADE80" />
-        <stop offset="55%" stopColor="#22C55E" />
-        <stop offset="100%" stopColor="#22D3EE" />
+        <stop offset="0%" style={{ stopColor: themeColor('accent-light') }} />
+        <stop offset="55%" style={{ stopColor: themeColor('accent') }} />
+        <stop offset="100%" style={{ stopColor: themeColor('cyan') }} />
       </linearGradient>
       <radialGradient id={`${id}-halo`} gradientUnits="userSpaceOnUse" cx="100" cy="70" r="62">
-        <stop offset="0%" stopColor="#22C55E" stopOpacity="0.4" />
-        <stop offset="100%" stopColor="#22C55E" stopOpacity="0" />
+        <stop offset="0%" style={{ stopColor: themeColor('accent'), stopOpacity: 0.4 }} />
+        <stop offset="100%" style={{ stopColor: themeColor('accent'), stopOpacity: 0 }} />
       </radialGradient>
     </defs>
   );
@@ -64,7 +66,7 @@ export function LiftIllustration({ className }: Props) {
       </g>
 
       {/* Éclats de vitesse */}
-      <g stroke="#22D3EE" strokeOpacity="0.5" strokeWidth="2" strokeLinecap="round">
+      <g strokeOpacity="0.5" strokeWidth="2" strokeLinecap="round" style={{ stroke: themeColor('cyan') }}>
         <path d="M26 42h16M18 56h10M30 98h14" />
       </g>
     </svg>
@@ -98,9 +100,9 @@ export function RunIllustration({ className }: Props) {
 
       {/* Départ et arrivée */}
       <circle cx="34" cy="112" r="5" stroke="url(#run-stroke)" strokeWidth="2.5" />
-      <circle cx="166" cy="84" r="5" fill="#22D3EE" fillOpacity="0.85" />
+      <circle cx="166" cy="84" r="5" fillOpacity="0.85" style={{ fill: themeColor('cyan') }} />
 
-      <g stroke="#22D3EE" strokeOpacity="0.45" strokeWidth="2" strokeLinecap="round">
+      <g strokeOpacity="0.45" strokeWidth="2" strokeLinecap="round" style={{ stroke: themeColor('cyan') }}>
         <path d="M150 40h18M158 30h14" />
       </g>
     </svg>
@@ -115,7 +117,7 @@ export function ProgressIllustration({ className }: Props) {
       <circle cx="110" cy="70" r="58" fill="url(#prog-halo)" />
 
       {/* Grille */}
-      <g stroke="#ffffff" strokeOpacity="0.07" strokeWidth="1">
+      <g strokeOpacity="0.07" strokeWidth="1" style={{ stroke: themeColor('white') }}>
         <path d="M30 30v84M70 30v84M110 30v84M150 30v84" />
         <path d="M30 42h140M30 70h140M30 98h140" />
       </g>
@@ -135,7 +137,7 @@ export function ProgressIllustration({ className }: Props) {
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      <circle cx="162" cy="42" r="4.5" fill="#22D3EE" />
+      <circle cx="162" cy="42" r="4.5" style={{ fill: themeColor('cyan') }} />
     </svg>
   );
 }

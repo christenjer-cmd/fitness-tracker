@@ -3,10 +3,12 @@ import { Link, useNavigate } from 'react-router-dom';
 import type { CoachSummary } from '../../coach/useCoach';
 import { addDays, daysBetween, DAY_LABELS, formatKg, formatShort, weekdayIndex } from '../../coach/plan';
 import { coachMessage, SUCCESS_SCORE, type Pillar, type PillarId } from '../../coach/motivation';
-import { defaultReps, nextTemplate, setsForWeek } from '../../coach/program';
+import { defaultReps, formatPrescription, nextTemplate, PAIN_RULE, setsForWeek } from '../../coach/program';
 import { parseRange, progressionFor } from '../../coach/strength';
 import { completedMonths, monthlyReview } from '../../coach/monthly';
 import { exportBackup } from '../../backup';
+import { themeColor } from '../../theme';
+import { IS_ROSE } from '../../variant';
 import MonthlyCard from './MonthlyCard';
 import { tipOfTheDay } from '../../coach/tips';
 import { useCoachStore } from '../../store/useCoachStore';
@@ -95,14 +97,14 @@ function ScoreRing({ score, size = 36 }: { score: number; size?: number }) {
   const success = score >= SUCCESS_SCORE;
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="3" />
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth="3" style={{ stroke: themeColor('white', 0.08) }} />
       {score > 0 && (
         <circle
           cx={size / 2}
           cy={size / 2}
           r={r}
           fill="none"
-          stroke={success ? '#22C55E' : '#22D3EE'}
+          style={{ stroke: themeColor(success ? 'accent' : 'cyan') }}
           strokeWidth="3"
           strokeLinecap="round"
           strokeDasharray={`${(score / 5) * c} ${c}`}
@@ -306,8 +308,10 @@ function DayCard({ coach }: Props) {
       </div>
       {coach.profile.creatine && <CreatineRow date={selected} />}
       <p className="text-[11px] text-slate-600 mt-2.5">
-        Protéines, calories et séances se cochent seules, pas et sommeil aussi avec une montre Garmin. Une
-        journée est réussie à 4 piliers sur 5 : viser la perfection fait abandonner.
+        {IS_ROSE
+          ? 'Protéines, calories et séances se cochent seules. '
+          : 'Protéines, calories et séances se cochent seules, pas et sommeil aussi avec une montre Garmin. '}
+        Une journée est réussie à 4 piliers sur 5 : viser la perfection fait abandonner.
       </p>
       <FeelRow date={selected} />
     </div>
@@ -396,7 +400,7 @@ function NextWorkout({ coach }: Props) {
 
       <div className="flex items-center gap-3">
         <span className="w-11 h-11 rounded-xl grid place-items-center bg-white/[0.04] border border-white/10 text-lg font-bold text-gradient">
-          {template.id}
+          {template.badge}
         </span>
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold">
@@ -414,6 +418,7 @@ function NextWorkout({ coach }: Props) {
           ? 'Reprise : 2 séries par exercice, garde 3 répétitions en réserve. On réhabitue le corps.'
           : 'Garde 1 à 2 répétitions en réserve. Charges et répétitions sont préremplies : le coach monte le poids dès que le haut de la fourchette est atteint partout.'}
       </p>
+      {PAIN_RULE && <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">{PAIN_RULE}</p>}
 
       {open && (
         <ul className="mt-3 space-y-1.5">
@@ -422,7 +427,7 @@ function NextWorkout({ coach }: Props) {
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-sm">{names[e.exerciseId] ?? e.exerciseId}</span>
                 <span className="text-xs text-slate-400 tabular-nums shrink-0">
-                  {setsForWeek(e, week)} × {e.reps}
+                  {formatPrescription(e, setsForWeek(e, week))}
                 </span>
               </div>
               {week > 2 && plan[e.exerciseId]?.kind !== 'nouveau' && (
@@ -442,7 +447,7 @@ function NextWorkout({ coach }: Props) {
 
       {!coach.trainedToday && (
         <button onClick={start} className="btn-primary w-full py-3 mt-4">
-          Démarrer la séance {template.id}
+          {template.id.length === 1 ? `Démarrer la séance ${template.id}` : `Démarrer : ${template.name}`}
         </button>
       )}
     </div>

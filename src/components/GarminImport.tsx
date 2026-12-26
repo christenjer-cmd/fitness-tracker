@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { useStore } from '../store/useStore';
 import { useCoachStore } from '../store/useCoachStore';
 import { parseGarminFile, type ParsedRun } from '../garmin';
+import { lastGarminSync } from './GarminAutoSync';
 import { UploadIcon } from './icons';
 import { formatDate } from '../utils';
 import type { ImportedWorkout } from '../types';
@@ -124,6 +125,7 @@ export default function GarminImport() {
         sport: c.sport,
         source: 'garmin' as const,
         externalId: c.externalId,
+        bestEfforts: c.bestEfforts,
       }))
     );
 
@@ -162,6 +164,7 @@ export default function GarminImport() {
           <p className="text-xs text-slate-500 mt-0.5">.tcx, .gpx, .csv ou fichier de synchro</p>
         </div>
       </div>
+      <SyncFreshness />
 
       <button
         onClick={() => fileInput.current?.click()}
@@ -282,5 +285,21 @@ export default function GarminImport() {
         </div>
       )}
     </div>
+  );
+}
+
+/** Date des dernières données Garmin reçues : une date ancienne signale une synchro en panne. */
+function SyncFreshness() {
+  const last = lastGarminSync();
+  if (!last) return null;
+  const date = new Date(last);
+  if (Number.isNaN(date.getTime())) return null;
+  const hours = (Date.now() - date.getTime()) / 3600000;
+  const label = date.toLocaleString('fr-CH', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return (
+    <p className={`text-xs ${hours > 36 ? 'text-amber-300' : 'text-slate-500'}`}>
+      Dernières données Garmin reçues automatiquement : {label}
+      {hours > 36 ? '. La synchro automatique semble arrêtée.' : '.'}
+    </p>
   );
 }

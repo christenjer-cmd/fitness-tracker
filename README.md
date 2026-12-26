@@ -31,8 +31,13 @@ Un workflow (`.github/workflows/deploy.yml`) construit et publie à chaque push 
 Le site est alors servi depuis `https://<utilisateur>.github.io/<depot>/` et non
 depuis la racine du domaine, ce qui demande deux précautions déjà en place :
 le workflow passe `BASE_PATH` à Vite pour préfixer les chemins des ressources,
-et le build copie `index.html` en `404.html`, seule façon pour GitHub Pages de
-servir l'application sur une URL profonde comme `/historique`.
+et le build écrit un `404.html` de redirection, seule façon pour GitHub Pages de
+servir l'application sur une URL profonde comme `/historique` : il note
+l'adresse demandée, renvoie vers l'accueil de la bonne version (d'origine ou
+rose), et l'app remet l'adresse avant de démarrer (`src/main.tsx`).
+
+Le workflow publie les deux versions de l'app (voir « Version rose ») et lance
+aussi la synchro Garmin automatique plusieurs fois par jour (voir plus bas).
 
 ### Netlify ou Vercel
 
@@ -49,6 +54,31 @@ d'un sous-domaine, donc `BASE_PATH` reste inutile.
   ne contenant aucun fichier, `tsc --noEmit` ne vérifierait rien)
 - `npm run preview` : sert le build de production
 
+## Version rose
+
+Une seconde version de la même app, pensée pour une autre personne, est servie
+sous `https://<utilisateur>.github.io/<depot>/rose/` :
+
+- **look clair et doux** : fond rose poudré à petits pois, cartes blanches, rose
+  framboise et lilas, police arrondie (Nunito), icône en cœur ;
+- **programme doux pour les articulations** (genoux, dos, coudes), en quatre
+  séances de 45 à 55 minutes qui tournent : corps entier, genoux et hanches,
+  corps entier, dos, gainage et coudes. Prises neutres, amplitude maîtrisée,
+  isométrie, gainage sans flexion et travail excentrique du poignet, avec une
+  règle de la douleur (gêne acceptable jusqu'à 3 sur 10 si elle a disparu le
+  lendemain). Sources dans `src/coach/program.ts` ;
+- **données séparées** : stockage préfixé `rose-` dans le navigateur, aucune
+  synchro Garmin, aucun carnet, aucun mot de passe. Rien n'est lu sur le dépôt.
+
+Tout passe par `VITE_VARIANT=rose` (`src/variant.ts`) : les couleurs sont des
+variables CSS (`src/index.css`, `tailwind.config.js`), les icônes viennent de
+`public-rose/`, et la police n'est embarquée que dans cette version.
+
+```bash
+VITE_VARIANT=rose npm run dev
+VITE_VARIANT=rose BASE_PATH=/fitness-tracker/rose/ npx vite build --outDir dist/rose
+```
+
 ## Les onglets
 
 - **Coach** (accueil) : le plan du jour, les progrès et les cibles, détaillés plus bas
@@ -56,7 +86,58 @@ d'un sous-domaine, donc `BASE_PATH` reste inutile.
 - **Séance** : musculation, avec séries, charges, RPE et minuteur de repos
 - **Course** : uniquement la course à pied
 - **Cardio** : le reste, marche, marche inclinée, tapis, escaliers, elliptique
-- **Historique** : séances terminées, progression, import Garmin et sauvegarde
+- **Historique** : statistiques (s'ouvre dessus), séances terminées, progression,
+  import Garmin, sauvegarde et mot de passe
+
+## Statistiques
+
+Premier volet de l'onglet Historique, sur 30 jours, 3 mois, 1 an ou depuis le
+début (il s'ouvre sur la période la plus courte qui contient de l'activité) :
+
+- **totaux** : séances, charge soulevée, kilomètres courus, jours actifs, avec
+  l'écart par rapport à la période précédente de même durée ;
+- **records de la période** : charge, force estimée (formule d'Epley) ou
+  répétitions battues, et records de course ;
+- **régularité** : série de semaines actives, calendrier des 18 dernières
+  semaines et jours de la semaine les plus fréquents ;
+- **records de course** : meilleurs temps sur 1 km, 5 km, 10 km et semi
+  (mesurés par la montre, ou estimés d'après l'allure moyenne d'une sortie,
+  marqués « env. »), meilleure allure, plus longues course et marche ;
+- **records par exercice** et **évolution sur 12 mois** (séances de
+  musculation et kilomètres par mois), séries par groupe musculaire.
+
+Les calculs sont dans `src/stats.ts`, sans dépendance à l'affichage.
+
+## Mot de passe
+
+Le dépôt est public, donc les fichiers de données publiés aussi. Un mot de passe
+les rend illisibles pour quiconque tombe dessus.
+
+1. Dans l'app, onglet Historique, carte « Mot de passe » : choisir un mot de
+   passe (10 caractères au moins). L'app affiche un code qui commence par `FTV1.`
+2. Poser le verrou avec ce code, puis pousser :
+   ```bash
+   node scripts/chiffrer-donnees.mjs --verrou "FTV1.…"
+   ```
+   Le script écrit `public/verrou.json` et chiffre `garmin-data.json` et
+   `carnet-notes.json`. Le déploiement relance ce script à chaque build : une
+   fois le verrou posé, aucun fichier de données ne part plus en clair.
+
+Sur un nouvel appareil, l'app demande le mot de passe avant de lire quoi que ce
+soit. L'appareil qui a créé le verrou garde sa clé et ne le demande jamais.
+
+**Comment c'est fait.** L'app crée une paire de clés (ECDH P-256). La clé privée
+est chiffrée par le mot de passe (PBKDF2-SHA256, 600 000 itérations, AES-GCM)
+et publiée sous cette forme dans `verrou.json` ; la clé publique sert aux
+scripts pour chiffrer, sans jamais connaître le mot de passe. Chaque fichier est
+chiffré avec une clé éphémère (ECDH, HKDF-SHA256, AES-256-GCM). Le code `FTV1.`
+contient le verrou, pas le mot de passe. Sur l'appareil, la clé déverrouillée
+est rangée dans IndexedDB, non exportable. Code : `src/vault.ts`,
+`scripts/lib/chiffrement.mjs`, `src/components/VerrouGate.tsx`.
+
+Limites : un mot de passe oublié ne se retrouve pas (il n'est enregistré nulle
+part), mais les données déjà sur un appareil restent accessibles. Les versions
+en clair publiées avant le verrou restent dans l'historique git.
 
 La séparation course / cardio vient du type d'activité renvoyé par Garmin. Les
 activités enregistrées avant cette séparation sont reclassées automatiquement
@@ -169,15 +250,35 @@ relire le même fichier ne crée jamais de doublon, et la bannière de confirmat
 n'apparaît que lorsque quelque chose a réellement été ajouté.
 
 **Ce fichier est public.** Le dépôt doit l'être pour que GitHub Pages fonctionne
-gratuitement, donc les données publiées sont lisibles par qui connaît l'adresse.
-Elles ne contiennent ni nom, ni trace GPS, uniquement des distances, durées,
-fréquences cardiaques et charges. Pour l'éviter, il suffit de ne pas utiliser
-`--publish` et de continuer à importer le fichier à la main.
+gratuitement. Une fois le mot de passe posé (voir « Mot de passe »), le script
+le chiffre et il devient illisible sans le mot de passe. Sans verrou, il est
+lisible par qui connaît l'adresse : ni nom, ni trace GPS, uniquement des
+distances, durées, fréquences cardiaques et charges.
 
-Pas, sommeil et poids sont des données de santé : avec `--publish`, ils ne sont
+Pas, sommeil et poids sont des données de santé : sans verrou, ils ne sont
 **pas** ajoutés au fichier public, sauf si `--sante` est demandé explicitement.
-Sans `--sante`, lance le script sans `--publish` et importe le fichier
-`garmin-export.json` dans l'onglet Historique.
+Avec un verrou, ils y sont, chiffrés.
+
+### Synchro automatique (sans le PC)
+
+Le workflow de déploiement tourne aussi tout seul cinq fois par jour (de 6 h 41
+à 22 h 41, heure suisse en hiver). Il lance le script, chiffre le résultat et
+le publie avec le site, dans un fichier à part (`garmin-recent.json`, les 60
+dernières activités) : rien n'est enregistré dans le dépôt, et l'archive
+`garmin-data.json` reste intacte, la synchro ne pouvant pas la relire pour la
+compléter. L'app lit les deux fichiers.
+
+Il faut :
+
+1. un mot de passe posé (sans verrou, la synchro ne publie rien, par sécurité) ;
+2. les identifiants Garmin dans les secrets du dépôt : `Settings > Secrets and
+   variables > Actions > New repository secret`, un secret `GARMIN_EMAIL` et un
+   secret `GARMIN_PASSWORD`.
+
+La synchro ne peut pas fonctionner avec la validation en deux étapes de Garmin
+activée, et Garmin peut refuser les connexions venant des serveurs de GitHub.
+Un échec n'empêche pas la publication du site. L'onglet Historique affiche la
+date des dernières données reçues, en orange si elle date de plus de 36 heures.
 
 Les exercices sont rapprochés du catalogue par leur nom ; ceux que Garmin nomme
 autrement sont créés comme exercices personnalisés à l'import.
