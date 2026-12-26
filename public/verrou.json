@@ -1,0 +1,13 @@
+{
+  "format": "fitness-verrou",
+  "version": 1,
+  "publicKey": "BLy56mZ+ZpkVkE4N/uEcF3EFDmPDRo0XpV0y0MnNTWMKKYDMmv93bu1b2a/wFjaYf21VVwPaYFbw8xQ1CY2UZKA=",
+  "kdf": {
+    "name": "PBKDF2",
+    "hash": "SHA-256",
+    "iterations": 600000,
+    "salt": "KS4ZZaPxXlVw06vR1iW8tA=="
+  },
+  "iv": "tH4hqAjnbo5uph7V",
+  "wrappedKey": "WBBkqQ3fZrHQfP1xxCrRDugpcChf0MH9s/xm4ylHuo02E8+JCTygBj0uZWMfwEWN6blVo9zYUMxG57MnP8akZLOjyGRfVKQArw2BVpOEoqYrPqNZv989LrRukmX8vjnXhMq4I+l9/SMdmtxlaX+mY+8jSJd8bhfsTIBvMWMPSJ9/L/nPuWZskoTMs/C9123s80sZqTBdnuGVFA=="
+}
