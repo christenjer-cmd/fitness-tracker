@@ -67,6 +67,13 @@ sous `https://<utilisateur>.github.io/<depot>/rose/` :
   isométrie, gainage sans flexion et travail excentrique du poignet, avec une
   règle de la douleur (gêne acceptable jusqu'à 3 sur 10 si elle a disparu le
   lendemain). Sources dans `src/coach/program.ts` ;
+- **suivi du cycle** (onglet Cycle, `src/cycle/cycle.ts`) : règles notées jour
+  par jour (flux, ressenti, note), phase du jour, prochaines règles et fenêtre
+  fertile estimées par la méthode du calendrier, moyennes calculées dès 2 cycles
+  complets, conseils par phase (entraînement, alimentation, bien-être) et repères
+  de santé FIGO 2018. Une carte sur l'accueil du coach rappelle la phase. Ces
+  données restent sur le téléphone : jamais publiées, seulement incluses dans la
+  sauvegarde ;
 - **données séparées** : stockage préfixé `rose-` dans le navigateur, pas de
   carnet. Sa synchro Garmin et son mot de passe sont les siens (voir plus bas) :
   `public-rose/verrou.json` et `public-rose/garmin-recent.json`, servis sous
@@ -101,6 +108,7 @@ VITE_VARIANT=rose BASE_PATH=/fitness-tracker/rose/ npx vite build --outDir dist/
 - **Séance** : musculation, avec séries, charges, RPE et minuteur de repos
 - **Course** : uniquement la course à pied
 - **Cardio** : le reste, marche, marche inclinée, tapis, escaliers, elliptique
+- **Cycle** (version rose seulement) : suivi du cycle menstruel
 - **Historique** : statistiques (s'ouvre dessus), séances terminées, progression,
   import Garmin, sauvegarde et mot de passe
 

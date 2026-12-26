@@ -12,11 +12,15 @@ import MonthlyCard from './MonthlyCard';
 import { tipOfTheDay } from '../../coach/tips';
 import { useCoachStore } from '../../store/useCoachStore';
 import { useStore } from '../../store/useStore';
+import { useCycleStore } from '../../store/useCycleStore';
+import { cycleToday, PHASES, shortTip } from '../../cycle/cycle';
+import { IS_ROSE } from '../../variant';
 import { startOfWeek, toLocalISODate } from '../../utils';
 import {
   BulbIcon,
   CheckIcon,
   ChevronIcon,
+  DropIcon,
   DumbbellIcon,
   EggIcon,
   FlameIcon,
@@ -606,6 +610,49 @@ function BackupReminder({ coach }: Props) {
   );
 }
 
+/** Version rose : où elle en est dans son cycle, et ce que ça change aujourd'hui. */
+function CycleCard({ today }: { today: string }) {
+  const days = useCycleStore((s) => s.days);
+  const settings = useCycleStore((s) => s.settings);
+  const now = useMemo(() => cycleToday(days, settings, today), [days, settings, today]);
+  // La rétention d'eau culmine au début des règles (White 2011). En fin de
+  // cycle, le conseil court le dit déjà.
+  const waterWeight = now && now.inPeriod && now.day <= 3;
+
+  return (
+    <Link to="/cycle" className="card p-4 flex gap-3 active:scale-[0.99] transition">
+      <span className="w-9 h-9 rounded-xl grid place-items-center bg-accent/10 border border-accent/20 shrink-0">
+        <DropIcon className="w-[18px] h-[18px] text-accent" />
+      </span>
+      <div className="flex-1 min-w-0">
+        {now ? (
+          <>
+            <p className="label-micro mb-1">
+              Cycle · jour {now.day}
+              {now.daysUntilNext > 0 && !now.inPeriod ? ` · règles dans ${now.daysUntilNext} j` : ''}
+            </p>
+            <p className="text-sm font-semibold">{PHASES[now.phase].name}</p>
+            <p className="text-xs text-slate-400 mt-1 leading-relaxed">{shortTip(now.phase)}</p>
+            {waterWeight && (
+              <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                Si la balance monte ces jours-ci, c’est surtout de l’eau : compare ton poids d’un cycle à l’autre.
+              </p>
+            )}
+          </>
+        ) : (
+          <>
+            <p className="text-sm font-semibold">Suivre mon cycle</p>
+            <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+              Note tes règles pour savoir où tu en es et recevoir des conseils adaptés à chaque phase.
+            </p>
+          </>
+        )}
+      </div>
+      <ChevronIcon className="w-4 h-4 -rotate-90 text-slate-500 self-center shrink-0" />
+    </Link>
+  );
+}
+
 function TipCard({ today }: { today: string }) {
   const tip = tipOfTheDay(today);
   return (
@@ -630,6 +677,7 @@ export default function TodayTab({ coach, goTo }: Props & { goTo: GoTo }) {
       <DietBreakBanner coach={coach} />
       <NextWorkout coach={coach} />
       <DayCard coach={coach} />
+      {IS_ROSE && <CycleCard today={coach.today} />}
       <QuickWeight coach={coach} />
       <BackupReminder coach={coach} />
       <TipCard today={coach.today} />

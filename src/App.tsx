@@ -5,6 +5,7 @@ import HistoryPage from './pages/HistoryPage';
 import ActivityPage from './pages/ActivityPage';
 import CoachPage from './pages/CoachPage';
 import NutritionPage from './pages/NutritionPage';
+import CyclePage from './pages/CyclePage';
 import Backdrop from './components/Backdrop';
 import GarminAutoSync from './components/GarminAutoSync';
 import { IS_ROSE } from './variant';
@@ -12,6 +13,7 @@ import {
   HeartIcon,
   CalendarIcon,
   CardioIcon,
+  DropIcon,
   DumbbellIcon,
   ForkKnifeIcon,
   RunIcon,
@@ -25,6 +27,8 @@ const tabs = [
   { to: '/seance', label: 'Séance', Icon: DumbbellIcon },
   { to: '/course', label: 'Course', Icon: RunIcon },
   { to: '/cardio', label: 'Cardio', Icon: CardioIcon },
+  // Suivi du cycle : seulement dans la version rose.
+  ...(IS_ROSE ? [{ to: '/cycle', label: 'Cycle', Icon: DropIcon }] : []),
   { to: '/historique', label: 'Historique', Icon: CalendarIcon },
 ];
 
@@ -77,6 +81,7 @@ export default function App() {
           <Route path="/seance" element={<WorkoutPage />} />
           <Route path="/course" element={<ActivityPage sport="course" />} />
           <Route path="/cardio" element={<ActivityPage sport="cardio" />} />
+          {IS_ROSE && <Route path="/cycle" element={<CyclePage />} />}
           <Route path="/historique" element={<HistoryPage />} />
         </Routes>
       </main>

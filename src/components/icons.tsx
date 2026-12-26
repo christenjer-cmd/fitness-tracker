@@ -290,3 +290,12 @@ export function HeartIcon({ className }: IconProps) {
     </svg>
   );
 }
+
+export function DropIcon({ className }: IconProps) {
+  return (
+    <svg {...base} className={className} aria-hidden="true">
+      <path d="M12 3.5c3.2 3.9 6 7.3 6 10.6a6 6 0 0 1-12 0c0-3.3 2.8-6.7 6-10.6z" />
+      <path d="M9.2 14.6a2.9 2.9 0 0 0 2.4 2.6" />
+    </svg>
+  );
+}

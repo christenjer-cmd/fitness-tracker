@@ -7,6 +7,8 @@
 import { useStore } from './store/useStore';
 import { COACH_DATA_KEYS, useCoachStore } from './store/useCoachStore';
 import { isPhoto, listPhotos, replaceAllPhotos } from './coach/photos';
+import { useCycleStore } from './store/useCycleStore';
+import { IS_ROSE } from './variant';
 import { toLocalISODate } from './utils';
 
 export async function buildBackup(includePhotos: boolean) {
@@ -19,6 +21,8 @@ export async function buildBackup(includePhotos: boolean) {
     customExercises: state.customExercises,
     // Profil, pesées, repas, habitudes et mesures de la montre du coach.
     coach: Object.fromEntries(COACH_DATA_KEYS.map((k) => [k, coach[k]])),
+    // Suivi du cycle (version rose) : jours notés et réglages.
+    ...(IS_ROSE ? { cycle: { days: useCycleStore.getState().days, settings: useCycleStore.getState().settings } } : {}),
     ...(includePhotos ? { photos: await listPhotos() } : {}),
   };
 }
@@ -78,6 +82,12 @@ export async function restoreBackup(text: string): Promise<{ photos: number }> {
       COACH_DATA_KEYS.filter((k) => k in data.coach).map((k) => [k, data.coach[k]])
     );
     useCoachStore.setState(patch);
+  }
+  if (IS_ROSE && data.cycle && typeof data.cycle === 'object' && data.cycle.days && typeof data.cycle.days === 'object') {
+    useCycleStore.setState((s) => ({
+      days: data.cycle.days,
+      settings: { ...s.settings, ...(data.cycle.settings ?? {}) },
+    }));
   }
   let photos = 0;
   if (Array.isArray(data.photos)) {
