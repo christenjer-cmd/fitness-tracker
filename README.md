@@ -308,6 +308,33 @@ d'Actions (`--jetons`) : une fois connecté, il ne se reconnecte plus. Le dépô
 fork n'a pas accès aux secrets, il ne peut donc pas la lire.
 Un échec n'empêche pas la publication du site. L'onglet Historique affiche la
 date des dernières données reçues, en orange si elle date de plus de 36 heures.
+En cas de refus, le message indique l'étape bloquée (adresse sans paramètres) :
+connexion (`.../oauth/preauthorized`) ou renouvellement de session
+(`.../oauth/exchange/user/2.0`).
+
+#### Clé Garmin créée depuis la maison
+
+Si Garmin refuse durablement les connexions venant de GitHub, la session peut
+être ouverte une fois depuis un PC, puis confiée à GitHub :
+
+1. sur le PC (Windows) : télécharger le dépôt (bouton « Code », « Download
+   ZIP »), le décompresser, puis double-cliquer sur
+   `3 - Creer une cle Garmin.bat`. Il installe le nécessaire la première fois
+   (Node.js requis), demande pour qui (toi ou la version rose), l'adresse et le
+   mot de passe Garmin (masqué à l'écran), se connecte et copie la clé dans le
+   presse-papiers (`scripts/garmin-cle.mjs`) ;
+2. la coller dans un secret du dépôt : `GARMIN_SESSION`, ou
+   `ROSE_GARMIN_SESSION` pour la version rose.
+
+La clé est chiffrée avec le mot de passe Garmin : le secret `GARMIN_PASSWORD`
+(ou `ROSE_GARMIN_PASSWORD`) doit être identique à celui tapé sur le PC. La
+synchro essaie dans l'ordre la session gardée au passage précédent, la clé,
+puis une connexion complète. Une session dure environ un an ; si Garmin la
+révoque (mot de passe changé, déconnexion de tous les appareils), refaire une
+clé.
+
+Pour publier le site sans contacter Garmin : onglet Actions, « Déploiement
+GitHub Pages », « Run workflow », case « Synchro Garmin » décochée.
 
 Les exercices sont rapprochés du catalogue par leur nom ; ceux que Garmin nomme
 autrement sont créés comme exercices personnalisés à l'import.

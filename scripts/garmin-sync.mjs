@@ -33,7 +33,7 @@ import { fileURLToPath } from 'node:url';
 // nommé échoue. L'import par défaut fonctionne partout.
 import garminConnect from 'garmin-connect';
 import { readVerrou, writeEncrypted } from './lib/chiffrement.mjs';
-import { openTokens, sealTokens } from './lib/jetons.mjs';
+import { openKey, openTokens, sealTokens } from './lib/jetons.mjs';
 
 const { GarminConnect } = garminConnect;
 
@@ -330,7 +330,7 @@ export async function fetchDailyMetrics(gc, days) {
 
 // Garmin répond parfois par une page HTML complète. Brute, elle noie la console
 // sous des milliers de caractères et masque l'information utile.
-function cleanErrorMessage(error) {
+export function cleanErrorMessage(error) {
   const raw = String(error?.message ?? error ?? 'erreur inconnue');
   const withoutHtml = raw
     .replace(/<[^>]*>/g, ' ')
@@ -391,16 +391,43 @@ export function publishToGitHub(filePath) {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
+ * Retient l'adresse de la dernière requête envoyée à Garmin (sans ses
+ * paramètres, qui peuvent contenir un ticket) : en cas de refus, on sait quelle
+ * étape a bloqué, connexion ou renouvellement de la session.
+ */
+export function watchSteps(gc) {
+  const tracker = { last: '' };
+  gc.client?.client?.interceptors?.request?.use?.((config) => {
+    try {
+      const url = new URL(config.url, config.baseURL);
+      tracker.last = url.host + url.pathname;
+    } catch {
+      /* adresse illisible : on garde la précédente */
+    }
+    return config;
+  });
+  return tracker;
+}
+
+let steps = { last: '' };
+
+/** Message d'erreur court, avec l'étape refusée quand on la connaît. */
+function describeFailure(error) {
+  return steps.last ? `${cleanErrorMessage(error)}, étape ${steps.last}` : cleanErrorMessage(error);
+}
+
+/**
  * Garmin limite les connexions complètes (429), surtout depuis les serveurs de
  * GitHub. Une limite passagère se lève souvent en quelques minutes : on retente
  * une fois, après une pause, avant d'abandonner jusqu'au passage suivant.
  */
-async function loginWithRetry(gc, pauseMs = 120_000) {
+export async function loginWithRetry(gc, { pauseMs = 120_000, tracker = steps } = {}) {
   try {
     await gc.login();
   } catch (error) {
     if (!/\(429\)/.test(String(error?.message ?? error))) throw error;
-    console.log(`Garmin limite les connexions (429), nouvel essai dans ${Math.round(pauseMs / 60000)} min...`);
+    const where = tracker.last ? `, étape ${tracker.last}` : '';
+    console.log(`Garmin limite les connexions (429${where}), nouvel essai dans ${Math.round(pauseMs / 60000)} min...`);
     await sleep(pauseMs);
     await gc.login();
   }
@@ -446,27 +473,44 @@ async function main() {
 
   const credentials = readCredentials();
   const gc = new GarminConnect(credentials);
+  steps = watchSteps(gc);
 
-  // Un jeton en cache évite de refaire une connexion complète à chaque fois.
-  let usedCachedToken = false;
-  const saved = args.jetons ? openTokens(args.jetons, credentials.password) : null;
-  if (saved) {
-    gc.loadToken(saved.oauth1, saved.oauth2);
-    usedCachedToken = true;
-    console.log('Session Garmin du passage précédent réutilisée.');
-  } else if (args.jetons) {
-    console.log('Aucune session Garmin gardée : connexion complète.');
+  // Sessions déjà ouvertes, essayées avant toute connexion complète (c'est la
+  // connexion que Garmin limite), de la plus récente à la plus ancienne.
+  const sessions = [];
+  if (args.jetons) {
+    const cached = openTokens(args.jetons, credentials.password);
+    if (cached) sessions.push({ label: 'gardée au passage précédent', tokens: cached });
+    // Clé créée depuis la maison (scripts/garmin-cle.mjs), rangée dans un secret.
+    if (process.env.GARMIN_SESSION) {
+      const fromKey = openKey(process.env.GARMIN_SESSION, credentials.password);
+      if (fromKey) sessions.push({ label: 'clé créée depuis la maison', tokens: fromKey });
+      else {
+        console.log('Clé Garmin (secret GARMIN_SESSION) illisible : collage incomplet, ou mot de passe');
+        console.log('Garmin différent de celui qui a servi à la créer.');
+      }
+    }
   } else if (fs.existsSync(TOKEN_DIR)) {
+    sessions.push({ label: 'jeton du dossier', fromDir: true });
+  }
+
+  console.log(`Récupération des ${args.limit} dernières activités...`);
+  let activities;
+  for (const session of sessions) {
     try {
-      gc.loadTokenByFile(TOKEN_DIR);
-      usedCachedToken = true;
-      console.log('Jeton de session réutilisé.');
-    } catch {
-      console.log('Jeton en cache inutilisable, reconnexion.');
+      if (session.fromDir) gc.loadTokenByFile(TOKEN_DIR);
+      else gc.loadToken(session.tokens.oauth1, session.tokens.oauth2);
+      activities = await gc.getActivities(0, args.limit);
+      console.log(`Session Garmin réutilisée (${session.label}) : pas de nouvelle connexion.`);
+      break;
+    } catch (error) {
+      console.log(`Session Garmin refusée (${session.label}) : ${describeFailure(error)}.`);
     }
   }
 
-  if (!usedCachedToken) {
+  if (!activities) {
+    if (sessions.length === 0) console.log('Aucune session Garmin gardée : connexion complète.');
+    if (!args.jetons) fs.rmSync(TOKEN_DIR, { recursive: true, force: true });
     console.log('Connexion à Garmin Connect...');
     await loginWithRetry(gc);
     // Avec --jetons, la session est gardée chiffrée en fin de passage, pas ici :
@@ -477,23 +521,6 @@ async function main() {
       console.log('Connecté, jeton mis en cache.');
     } else {
       console.log('Connecté.');
-    }
-  }
-
-  console.log(`Récupération des ${args.limit} dernières activités...`);
-  let activities;
-  try {
-    activities = await gc.getActivities(0, args.limit);
-  } catch (error) {
-    // Un jeton périmé se manifeste par un refus côté Garmin. Plutôt que
-    // d'échouer, on jette le cache et on refait une connexion complète.
-    if (!usedCachedToken) throw error;
-    console.log(`Jeton refusé (${cleanErrorMessage(error)}), nouvelle connexion...`);
-    if (!args.jetons) fs.rmSync(TOKEN_DIR, { recursive: true, force: true });
-    await loginWithRetry(gc);
-    if (!args.jetons) {
-      fs.mkdirSync(TOKEN_DIR, { recursive: true });
-      gc.exportTokenToFile(TOKEN_DIR);
     }
     activities = await gc.getActivities(0, args.limit);
   }
@@ -617,7 +644,7 @@ const executedDirectly =
 
 if (executedDirectly) main().catch((error) => {
   console.error('');
-  console.error('Échec :', cleanErrorMessage(error));
+  console.error('Échec :', describeFailure(error));
   console.error('');
   if (/\(429\)/.test(String(error?.message ?? error))) {
     console.error('Garmin limite les connexions : identifiants acceptés, mais trop de demandes.');

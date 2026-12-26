@@ -9,6 +9,10 @@
  * Le dépôt est public : le fichier est chiffré (AES-256-GCM) avec une clé tirée
  * d'un secret du dépôt (scrypt). Un secret n'est jamais transmis aux workflows
  * lancés depuis un fork, donc même lisible, le cache reste inexploitable.
+ *
+ * La même session peut aussi être créée depuis la maison (scripts/garmin-cle.mjs)
+ * et rangée dans un secret du dépôt sous forme de texte : la « clé Garmin »,
+ * chiffrée de la même façon avec le mot de passe Garmin.
  */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -20,8 +24,9 @@ function keyFrom(secret, salt) {
   return crypto.scryptSync(secret, salt, 32, { N: 2 ** 15, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
 }
 
-/** Chiffre `{ oauth1, oauth2 }` dans `file`. */
-export function sealTokens(file, tokens, secret) {
+const KEY_PREFIX = 'GCLE1.';
+
+function seal(tokens, secret) {
   const salt = crypto.randomBytes(16);
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', keyFrom(secret, salt), iv);
@@ -34,19 +39,11 @@ export function sealTokens(file, tokens, secret) {
     tag: cipher.getAuthTag().toString('base64'),
     data: data.toString('base64'),
   };
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(sealed), { encoding: 'utf8', mode: 0o600 });
+  return sealed;
 }
 
-/**
- * Relit les jetons. Renvoie null si le fichier manque, s'il est abîmé ou s'il a
- * été chiffré avec un autre secret (mot de passe Garmin changé) : on refait
- * alors simplement une connexion complète.
- */
-export function openTokens(file, secret) {
-  if (!fs.existsSync(file)) return null;
+function open(sealed, secret) {
   try {
-    const sealed = JSON.parse(fs.readFileSync(file, 'utf8'));
     if (sealed?.format !== FORMAT || sealed.version !== 1) return null;
     const decipher = crypto.createDecipheriv(
       'aes-256-gcm',
@@ -57,6 +54,45 @@ export function openTokens(file, secret) {
     const text = Buffer.concat([decipher.update(Buffer.from(sealed.data, 'base64')), decipher.final()]).toString('utf8');
     const tokens = JSON.parse(text);
     return tokens?.oauth1 && tokens?.oauth2 ? tokens : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Chiffre `{ oauth1, oauth2 }` dans `file`. */
+export function sealTokens(file, tokens, secret) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(seal(tokens, secret)), { encoding: 'utf8', mode: 0o600 });
+}
+
+/**
+ * Relit les jetons. Renvoie null si le fichier manque, s'il est abîmé ou s'il a
+ * été chiffré avec un autre secret (mot de passe Garmin changé) : on refait
+ * alors simplement une connexion complète.
+ */
+export function openTokens(file, secret) {
+  if (!fs.existsSync(file)) return null;
+  try {
+    return open(JSON.parse(fs.readFileSync(file, 'utf8')), secret);
+  } catch {
+    return null;
+  }
+}
+
+/** La session sous forme de texte à coller dans un secret GitHub. */
+export function sealKey(tokens, secret) {
+  return KEY_PREFIX + Buffer.from(JSON.stringify(seal(tokens, secret)), 'utf8').toString('base64url');
+}
+
+/**
+ * Relit une clé. Renvoie null si elle est abîmée (collage incomplet) ou si le
+ * mot de passe Garmin n'est pas celui qui a servi à la créer.
+ */
+export function openKey(text, secret) {
+  const key = String(text ?? '').replace(/\s+/g, '');
+  if (!key.startsWith(KEY_PREFIX)) return null;
+  try {
+    return open(JSON.parse(Buffer.from(key.slice(KEY_PREFIX.length), 'base64url').toString('utf8')), secret);
   } catch {
     return null;
   }

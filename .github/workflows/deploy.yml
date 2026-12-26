@@ -4,6 +4,11 @@ on:
   push:
     branches: [master, main]
   workflow_dispatch:
+    inputs:
+      garmin:
+        description: 'Synchro Garmin (décocher pour publier le site sans contacter Garmin)'
+        type: boolean
+        default: true
   # Synchro Garmin automatique : plusieurs fois par jour, le site est reconstruit
   # avec les dernières activités (heures UTC, soit 6 h 41 à 22 h 41 en Suisse l'hiver).
   schedule:
@@ -44,6 +49,7 @@ jobs:
           restore-keys: garmin-session-
 
       - name: Synchro Garmin
+        if: github.event_name != 'workflow_dispatch' || inputs.garmin
         # Seulement si les identifiants Garmin sont enregistrés dans les secrets du
         # dépôt (Settings, Secrets and variables, Actions) et qu'un mot de passe
         # protège les données : rien ne part en clair. Les activités ne sont pas
@@ -52,10 +58,14 @@ jobs:
         # intacte, la synchro ne pouvant pas la relire pour la compléter.
         # Un échec (Garmin injoignable, identifiants refusés) n'empêche pas de
         # publier le reste du site.
+        # GARMIN_SESSION : clé créée depuis la maison (scripts/garmin-cle.mjs),
+        # essayée quand la session gardée manque ou ne marche plus. Garmin
+        # refuse les connexions complètes depuis GitHub, pas les sessions.
         continue-on-error: true
         env:
           GARMIN_EMAIL: ${{ secrets.GARMIN_EMAIL }}
           GARMIN_PASSWORD: ${{ secrets.GARMIN_PASSWORD }}
+          GARMIN_SESSION: ${{ secrets.GARMIN_SESSION }}
         run: |
           if [ -z "$GARMIN_EMAIL" ] || [ -z "$GARMIN_PASSWORD" ]; then
             echo "Identifiants Garmin absents des secrets du dépôt : synchro ignorée."
@@ -64,13 +74,15 @@ jobs:
           node scripts/garmin-sync.mjs --out public/garmin-recent.json --limit 60 --exiger-verrou --jetons .cache-garmin/session.json
 
       - name: Synchro Garmin de la version rose
+        if: github.event_name != 'workflow_dispatch' || inputs.garmin
         # Même principe, avec le compte Garmin de la version rose : ses propres
-        # secrets (ROSE_GARMIN_EMAIL, ROSE_GARMIN_PASSWORD), son propre mot de
-        # passe (public-rose/verrou.json) et sa propre session gardée.
+        # secrets (ROSE_GARMIN_EMAIL, ROSE_GARMIN_PASSWORD, ROSE_GARMIN_SESSION),
+        # son propre mot de passe (public-rose/verrou.json) et sa propre session.
         continue-on-error: true
         env:
           GARMIN_EMAIL: ${{ secrets.ROSE_GARMIN_EMAIL }}
           GARMIN_PASSWORD: ${{ secrets.ROSE_GARMIN_PASSWORD }}
+          GARMIN_SESSION: ${{ secrets.ROSE_GARMIN_SESSION }}
         run: |
           if [ -z "$GARMIN_EMAIL" ] || [ -z "$GARMIN_PASSWORD" ]; then
             echo "Identifiants Garmin de la version rose absents des secrets : synchro ignorée."
