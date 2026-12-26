@@ -3,7 +3,7 @@ import Backdrop from './Backdrop';
 import { EyeIcon, LockIcon } from './icons';
 import { useStore } from '../store/useStore';
 import { useCoachStore } from '../store/useCoachStore';
-import { IS_ROSE } from '../variant';
+import { IS_ROSE, storageName } from '../variant';
 import {
   fetchVerrou,
   loadDeviceKey,
@@ -49,7 +49,7 @@ const VerrouContext = createContext<VerrouContextValue>({
 
 export const useVerrou = () => useContext(VerrouContext);
 
-const SKIP_KEY = 'fitness-verrou-ignore';
+const SKIP_KEY = storageName('fitness-verrou-ignore');
 
 /** Un appareil qui a déjà ses données peut toujours s'ouvrir, même sans mot de passe. */
 function hasLocalData(): boolean {
@@ -68,11 +68,11 @@ function decide(verrou: Verrou | null, stored: StoredKey | null): VerrouStatus {
 }
 
 export default function VerrouGate({ children }: { children: ReactNode }) {
-  // La version rose ne lit aucune donnée en ligne : rien à déverrouiller.
-  const [status, setStatus] = useState<VerrouStatus>(IS_ROSE ? { kind: 'libre', key: null } : { kind: 'chargement' });
+  // Chaque version a son propre verrou (verrou.json sous son adresse) et sa
+  // propre clé sur l'appareil (voir storageName).
+  const [status, setStatus] = useState<VerrouStatus>({ kind: 'chargement' });
 
   useEffect(() => {
-    if (IS_ROSE) return;
     let cancelled = false;
     (async () => {
       const stored = await loadDeviceKey();
@@ -186,7 +186,15 @@ function LockScreen({
             <span className="absolute inset-0 rounded-2xl bg-accent/15 blur-xl -z-10" />
           </span>
           <h1 className="text-xl font-bold tracking-tight">
-            Fitness<span className="text-gradient">Tracker</span>
+            {IS_ROSE ? (
+              <>
+                Ma <span className="text-gradient">forme</span>
+              </>
+            ) : (
+              <>
+                Fitness<span className="text-gradient">Tracker</span>
+              </>
+            )}
           </h1>
           <p className="text-sm text-slate-400 mt-1.5">Cette appli est protégée. Entre ton mot de passe pour l'ouvrir.</p>
         </div>

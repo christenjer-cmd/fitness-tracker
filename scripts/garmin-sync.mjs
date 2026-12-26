@@ -41,6 +41,9 @@ const projectRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'
 const TOKEN_DIR = path.join(projectRoot, '.garmin-tokens');
 const CREDENTIALS_FILE = path.join(projectRoot, 'garmin.local.json');
 const PUBLIC_DIR = path.join(projectRoot, 'public');
+// Dossiers publiés sur le site : celui de la version d'origine et celui de la
+// version rose (servi sous /rose/). Chacun a son propre verrou.
+const PUBLIC_DIRS = [PUBLIC_DIR, path.join(projectRoot, 'public-rose')];
 
 /* ---------- arguments ---------- */
 
@@ -429,12 +432,14 @@ async function main() {
     return;
   }
 
-  // Le fichier part-il sur le dépôt public ? Si oui, chiffré dès qu'un verrou existe.
-  const intoPublic = path.resolve(args.out).startsWith(PUBLIC_DIR + path.sep);
+  // Le fichier part-il sur le site public ? Si oui, chiffré avec le verrou de
+  // son dossier dès qu'il existe.
+  const publicDir = PUBLIC_DIRS.find((dir) => path.resolve(args.out).startsWith(dir + path.sep));
+  const intoPublic = !!publicDir;
   if (args.publish && !updateFromGitHub()) process.exit(1);
-  const verrou = intoPublic ? readVerrou(PUBLIC_DIR) : null;
+  const verrou = publicDir ? readVerrou(publicDir) : null;
   if (intoPublic && !verrou && args.exigerVerrou) {
-    console.log('Pas de verrou (public/verrou.json) : rien n\'est publié en clair.');
+    console.log(`Pas de verrou (${path.relative(projectRoot, publicDir)}/verrou.json) : rien n'est publié en clair.`);
     console.log("Choisis d'abord un mot de passe dans l'app, onglet Historique.");
     return;
   }
@@ -464,9 +469,15 @@ async function main() {
   if (!usedCachedToken) {
     console.log('Connexion à Garmin Connect...');
     await loginWithRetry(gc);
-    fs.mkdirSync(TOKEN_DIR, { recursive: true });
-    gc.exportTokenToFile(TOKEN_DIR);
-    console.log('Connecté, jeton mis en cache.');
+    // Avec --jetons, la session est gardée chiffrée en fin de passage, pas ici :
+    // deux comptes peuvent se suivre sur la même machine.
+    if (!args.jetons) {
+      fs.mkdirSync(TOKEN_DIR, { recursive: true });
+      gc.exportTokenToFile(TOKEN_DIR);
+      console.log('Connecté, jeton mis en cache.');
+    } else {
+      console.log('Connecté.');
+    }
   }
 
   console.log(`Récupération des ${args.limit} dernières activités...`);
@@ -478,10 +489,12 @@ async function main() {
     // d'échouer, on jette le cache et on refait une connexion complète.
     if (!usedCachedToken) throw error;
     console.log(`Jeton refusé (${cleanErrorMessage(error)}), nouvelle connexion...`);
-    fs.rmSync(TOKEN_DIR, { recursive: true, force: true });
+    if (!args.jetons) fs.rmSync(TOKEN_DIR, { recursive: true, force: true });
     await loginWithRetry(gc);
-    fs.mkdirSync(TOKEN_DIR, { recursive: true });
-    gc.exportTokenToFile(TOKEN_DIR);
+    if (!args.jetons) {
+      fs.mkdirSync(TOKEN_DIR, { recursive: true });
+      gc.exportTokenToFile(TOKEN_DIR);
+    }
     activities = await gc.getActivities(0, args.limit);
   }
 

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import GarminImport from '../components/GarminImport';
 import VerrouCard from '../components/VerrouCard';
 import StatsView from '../components/stats/StatsView';
-import { IS_ROSE } from '../variant';
 import ExerciseManager from '../components/ExerciseManager';
 import ActivityProgress from '../components/ActivityProgress';
 import { useStore } from '../store/useStore';
@@ -334,7 +333,7 @@ export default function HistoryPage() {
 
       {tab === 'exercices' && <ExerciseManager />}
 
-      {!IS_ROSE && <GarminImport />}
+      <GarminImport />
 
       <div className="pt-2 space-y-2.5">
         <div className="h-px bg-line" />
@@ -411,7 +410,7 @@ export default function HistoryPage() {
       </div>
 
       {/* La version rose ne publie rien en ligne : pas de verrou à poser. */}
-      {!IS_ROSE && <VerrouCard />}
+      <VerrouCard />
     </div>
   );
 }

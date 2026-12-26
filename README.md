@@ -67,12 +67,27 @@ sous `https://<utilisateur>.github.io/<depot>/rose/` :
   isométrie, gainage sans flexion et travail excentrique du poignet, avec une
   règle de la douleur (gêne acceptable jusqu'à 3 sur 10 si elle a disparu le
   lendemain). Sources dans `src/coach/program.ts` ;
-- **données séparées** : stockage préfixé `rose-` dans le navigateur, aucune
-  synchro Garmin, aucun carnet, aucun mot de passe. Rien n'est lu sur le dépôt.
+- **données séparées** : stockage préfixé `rose-` dans le navigateur, pas de
+  carnet. Sa synchro Garmin et son mot de passe sont les siens (voir plus bas) :
+  `public-rose/verrou.json` et `public-rose/garmin-recent.json`, servis sous
+  `/rose/`.
 
 Tout passe par `VITE_VARIANT=rose` (`src/variant.ts`) : les couleurs sont des
 variables CSS (`src/index.css`, `tailwind.config.js`), les icônes viennent de
 `public-rose/`, et la police n'est embarquée que dans cette version.
+
+Pour activer sa synchro Garmin :
+
+1. dans sa version, onglet Historique, carte « Mot de passe » : elle choisit son
+   mot de passe et obtient son code `FTV1.` ;
+2. poser son verrou, dans son dossier :
+   ```bash
+   node scripts/chiffrer-donnees.mjs --public public-rose --verrou "FTV1.…"
+   ```
+   Le script refuse de remplacer un verrou déjà posé (`--remplacer` pour forcer)
+   et de réutiliser le code d'une version dans l'autre ;
+3. ajouter ses identifiants Garmin dans les secrets du dépôt :
+   `ROSE_GARMIN_EMAIL` et `ROSE_GARMIN_PASSWORD`.
 
 ```bash
 VITE_VARIANT=rose npm run dev

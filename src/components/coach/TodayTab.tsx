@@ -8,7 +8,6 @@ import { parseRange, progressionFor } from '../../coach/strength';
 import { completedMonths, monthlyReview } from '../../coach/monthly';
 import { exportBackup } from '../../backup';
 import { themeColor } from '../../theme';
-import { IS_ROSE } from '../../variant';
 import MonthlyCard from './MonthlyCard';
 import { tipOfTheDay } from '../../coach/tips';
 import { useCoachStore } from '../../store/useCoachStore';
@@ -308,10 +307,7 @@ function DayCard({ coach }: Props) {
       </div>
       {coach.profile.creatine && <CreatineRow date={selected} />}
       <p className="text-[11px] text-slate-600 mt-2.5">
-        {IS_ROSE
-          ? 'Protéines, calories et séances se cochent seules. '
-          : 'Protéines, calories et séances se cochent seules, pas et sommeil aussi avec une montre Garmin. '}
-        Une journée est réussie à 4 piliers sur 5 : viser la perfection fait abandonner.
+        Protéines, calories et séances se cochent seules, pas et sommeil aussi avec une montre Garmin. Une journée est réussie à 4 piliers sur 5 : viser la perfection fait abandonner.
       </p>
       <FeelRow date={selected} />
     </div>

@@ -5,6 +5,7 @@ import { parseGarminFile } from '../garmin';
 import { decryptFile, isEncryptedFile } from '../vault';
 import { useVerrou } from './VerrouGate';
 import { CloseIcon, UploadIcon } from './icons';
+import { IS_ROSE, storageName } from '../variant';
 
 /** Archive : déposée depuis le PC par le script de synchronisation. */
 const GARMIN = { file: 'garmin-data.json', label: 'Garmin' };
@@ -38,7 +39,7 @@ async function readable(text: string, key: CryptoKey | null): Promise<string | n
 }
 
 /** Date du dernier fichier Garmin lu, affichée pour savoir si la synchro suit. */
-const LAST_SYNC_KEY = 'fitness-garmin-derniere-synchro';
+const LAST_SYNC_KEY = storageName('fitness-garmin-derniere-synchro');
 
 function markGarminSync(generatedAt: string) {
   const previous = localStorage.getItem(LAST_SYNC_KEY);
@@ -112,7 +113,13 @@ export default function GarminAutoSync() {
     }
 
     async function sync() {
-      const sources = carnetDejaRepris() ? [GARMIN, GARMIN_RECENT] : [GARMIN, GARMIN_RECENT, CARNET];
+      // Version rose : seulement la synchro automatique, servie sous /rose/
+      // (ni archive déposée depuis le PC, ni carnet).
+      const sources = IS_ROSE
+        ? [GARMIN_RECENT]
+        : carnetDejaRepris()
+          ? [GARMIN, GARMIN_RECENT]
+          : [GARMIN, GARMIN_RECENT, CARNET];
       const contributors: string[] = [];
       let runs = 0;
       let workouts = 0;

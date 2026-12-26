@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useVerrou } from './VerrouGate';
 import { EyeIcon, LockIcon, ShieldIcon } from './icons';
+import { IS_ROSE } from '../variant';
 import {
   createVerrou,
   forgetDeviceKey,
@@ -56,8 +57,9 @@ export default function VerrouCard() {
 
       {status.kind === 'ouvert' && (
         <p className="text-xs text-slate-400 leading-relaxed">
-          Tes séances publiées sur GitHub sont chiffrées : sans ton mot de passe, personne ne peut les lire. Sur un
-          nouvel appareil, l'appli le demandera une fois.
+          {IS_ROSE
+            ? 'Tes activités Garmin arrivent chiffrées : sans ton mot de passe, personne ne peut les lire. Sur un nouvel appareil, l’appli le demandera une fois.'
+            : "Tes séances publiées sur GitHub sont chiffrées : sans ton mot de passe, personne ne peut les lire. Sur un nouvel appareil, l'appli le demandera une fois."}
         </p>
       )}
 
@@ -88,8 +90,9 @@ export default function VerrouCard() {
       {status.kind === 'libre' && !pending && !formOpen && (
         <>
           <p className="text-xs text-slate-400 leading-relaxed">
-            Tes séances Garmin et ton carnet sont publiés sur GitHub, lisibles par tous. Avec un mot de passe, ils sont
-            chiffrés : sans lui, impossible de les lire, et l'appli le demande sur tout nouvel appareil.
+            {IS_ROSE
+              ? "Pour recevoir tes activités Garmin toute seule, choisis un mot de passe. Elles passent par GitHub, chiffrées : sans lui, impossible de les lire, et l'appli le demande sur tout nouvel appareil."
+              : "Tes séances Garmin et ton carnet sont publiés sur GitHub, lisibles par tous. Avec un mot de passe, ils sont chiffrés : sans lui, impossible de les lire, et l'appli le demande sur tout nouvel appareil."}
           </p>
           <button onClick={() => setFormOpen(true)} className="btn-accent-soft w-full py-2.5 text-sm">
             Choisir un mot de passe
@@ -226,7 +229,9 @@ function PendingCode({ verrou, onRestart }: { verrou: Verrou; onRestart: () => v
     <>
       <p className="text-xs text-slate-400 leading-relaxed">
         Ton mot de passe est enregistré sur cet appareil. Dernière étape : ce code doit être déposé sur GitHub.
-        Envoie-le à Claude dans votre conversation : il le dépose et chiffre tes données.
+        {IS_ROSE
+          ? ' Envoie-le à ton mari, qui le transmettra à Claude. Le code ne contient pas ton mot de passe.'
+          : ' Envoie-le à Claude dans votre conversation : il le dépose et chiffre tes données.'}
       </p>
       <textarea
         ref={area}

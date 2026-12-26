@@ -70,8 +70,7 @@ export default function App() {
       </header>
 
       <main className="flex-1 w-full max-w-md mx-auto px-4 pt-5 pb-32">
-        {/* La version rose ne lit pas les données Garmin et le carnet publiés. */}
-        {!IS_ROSE && <GarminAutoSync />}
+        <GarminAutoSync />
         <Routes>
           <Route path="/" element={<CoachPage />} />
           <Route path="/repas" element={<NutritionPage />} />

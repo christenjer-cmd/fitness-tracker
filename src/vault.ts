@@ -19,6 +19,8 @@
  * rester identiques.
  */
 
+import { storageName } from './variant';
+
 export const VERROU_FILE = 'verrou.json';
 export const MIN_PASSWORD_LENGTH = 10;
 
@@ -244,7 +246,7 @@ export function codeToVerrou(code: string): Verrou | null {
 
 /* ---------- clé gardée sur l'appareil ---------- */
 
-const DB_NAME = 'fitness-verrou';
+const DB_NAME = storageName('fitness-verrou');
 const STORE = 'cles';
 const DEVICE_KEY = 'appareil';
 
@@ -306,7 +308,7 @@ export async function forgetDeviceKey(): Promise<void> {
 
 /* ---------- verrou en ligne ---------- */
 
-const CACHE_KEY = 'fitness-verrou-cache';
+const CACHE_KEY = storageName('fitness-verrou-cache');
 
 export function readCachedVerrou(): Verrou | null {
   try {
@@ -356,7 +358,7 @@ export async function fetchVerrou(timeoutMs = 4000): Promise<Verrou | 'absent' |
 
 /* ---------- verrou créé, pas encore publié ---------- */
 
-const PENDING_KEY = 'fitness-verrou-attente';
+const PENDING_KEY = storageName('fitness-verrou-attente');
 
 export function readPendingVerrou(): Verrou | null {
   try {

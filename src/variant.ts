@@ -1,9 +1,9 @@
 /**
  * Deux versions de l'app sortent du même code :
- * - « neon » : la version d'origine, sombre et verte, avec la synchro Garmin,
- *   le carnet et le mot de passe ;
+ * - « neon » : la version d'origine, sombre et verte, avec le carnet ;
  * - « rose » : une version claire et rose, avec son propre programme ménageant
- *   les articulations, sans données en ligne.
+ *   les articulations.
+ * Chacune a sa synchro Garmin (son compte) et son mot de passe (son verrou).
  *
  * La version est fixée à la construction (VITE_VARIANT), chacune a son adresse.
  * Les deux partagent le même domaine, donc le même stockage navigateur : les

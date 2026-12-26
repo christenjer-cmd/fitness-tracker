@@ -63,8 +63,23 @@ jobs:
           fi
           node scripts/garmin-sync.mjs --out public/garmin-recent.json --limit 60 --exiger-verrou --jetons .cache-garmin/session.json
 
+      - name: Synchro Garmin de la version rose
+        # Même principe, avec le compte Garmin de la version rose : ses propres
+        # secrets (ROSE_GARMIN_EMAIL, ROSE_GARMIN_PASSWORD), son propre mot de
+        # passe (public-rose/verrou.json) et sa propre session gardée.
+        continue-on-error: true
+        env:
+          GARMIN_EMAIL: ${{ secrets.ROSE_GARMIN_EMAIL }}
+          GARMIN_PASSWORD: ${{ secrets.ROSE_GARMIN_PASSWORD }}
+        run: |
+          if [ -z "$GARMIN_EMAIL" ] || [ -z "$GARMIN_PASSWORD" ]; then
+            echo "Identifiants Garmin de la version rose absents des secrets : synchro ignorée."
+            exit 0
+          fi
+          node scripts/garmin-sync.mjs --out public-rose/garmin-recent.json --limit 60 --exiger-verrou --jetons .cache-garmin/session-rose.json
+
       - name: Garde la session Garmin pour le prochain passage
-        if: always() && hashFiles('.cache-garmin/session.json') != ''
+        if: always() && hashFiles('.cache-garmin/*.json') != ''
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
@@ -74,6 +89,7 @@ jobs:
       - name: Chiffre les données publiées
         # Filet de sécurité : une fois le verrou posé, aucun fichier de données ne
         # part en clair sur le site, même publié par une ancienne version du script.
+        # Couvre public/ et public-rose/, chacun avec son verrou.
         run: node scripts/chiffrer-donnees.mjs
 
       - name: Build des deux versions
@@ -81,7 +97,8 @@ jobs:
         # Le nom du dépôt est tiré de GITHUB_REPOSITORY (propriétaire/dépôt) : les
         # lancements planifiés ne fournissent pas github.event.repository.
         # La version rose (claire, programme doux pour les articulations) est
-        # construite à part, servie sous /<depot>/rose/, sans aucune donnée publiée.
+        # construite à part, servie sous /<depot>/rose/, avec ses propres fichiers
+        # (public-rose/ : icônes, verrou et activités chiffrées).
         run: |
           export BASE_PATH="/${GITHUB_REPOSITORY#*/}/"
           npm run build
