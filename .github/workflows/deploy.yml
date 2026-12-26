@@ -33,6 +33,16 @@ jobs:
 
       - run: npm ci
 
+      - name: Reprend la session Garmin du passage précédent
+        # Garmin limite les connexions complètes depuis les serveurs de GitHub.
+        # La session (chiffrée par scripts/lib/jetons.mjs, clé tirée d'un secret)
+        # est gardée dans le cache d'Actions pour ne pas se reconnecter à chaque fois.
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache-garmin
+          key: garmin-session-${{ github.run_id }}
+          restore-keys: garmin-session-
+
       - name: Synchro Garmin
         # Seulement si les identifiants Garmin sont enregistrés dans les secrets du
         # dépôt (Settings, Secrets and variables, Actions) et qu'un mot de passe
@@ -51,7 +61,15 @@ jobs:
             echo "Identifiants Garmin absents des secrets du dépôt : synchro ignorée."
             exit 0
           fi
-          node scripts/garmin-sync.mjs --out public/garmin-recent.json --limit 60 --exiger-verrou
+          node scripts/garmin-sync.mjs --out public/garmin-recent.json --limit 60 --exiger-verrou --jetons .cache-garmin/session.json
+
+      - name: Garde la session Garmin pour le prochain passage
+        if: always() && hashFiles('.cache-garmin/session.json') != ''
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: .cache-garmin
+          key: garmin-session-${{ github.run_id }}
 
       - name: Chiffre les données publiées
         # Filet de sécurité : une fois le verrou posé, aucun fichier de données ne

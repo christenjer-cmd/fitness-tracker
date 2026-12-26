@@ -276,7 +276,13 @@ Il faut :
    secret `GARMIN_PASSWORD`.
 
 La synchro ne peut pas fonctionner avec la validation en deux étapes de Garmin
-activée, et Garmin peut refuser les connexions venant des serveurs de GitHub.
+activée, et Garmin limite les connexions venant des serveurs de GitHub (réponse
+429, « trop de demandes »). Pour s'en protéger, le script retente une fois après
+2 minutes, puis garde la session Garmin d'un passage à l'autre dans le cache
+d'Actions (`--jetons`) : une fois connecté, il ne se reconnecte plus. Le dépôt
+étant public, cette session est chiffrée (AES-256-GCM, clé tirée du secret
+`GARMIN_PASSWORD`, voir `scripts/lib/jetons.mjs`) : un workflow lancé depuis un
+fork n'a pas accès aux secrets, il ne peut donc pas la lire.
 Un échec n'empêche pas la publication du site. L'onglet Historique affiche la
 date des dernières données reçues, en orange si elle date de plus de 36 heures.
 

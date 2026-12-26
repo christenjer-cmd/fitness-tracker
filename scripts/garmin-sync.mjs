@@ -33,6 +33,7 @@ import { fileURLToPath } from 'node:url';
 // nommé échoue. L'import par défaut fonctionne partout.
 import garminConnect from 'garmin-connect';
 import { readVerrou, writeEncrypted } from './lib/chiffrement.mjs';
+import { openTokens, sealTokens } from './lib/jetons.mjs';
 
 const { GarminConnect } = garminConnect;
 
@@ -53,6 +54,7 @@ function parseArgs(argv) {
     sansSante: false,
     joursSante: 14,
     exigerVerrou: false,
+    jetons: null,
   };
   for (let i = 0; i < argv.length; i++) {
     const next = () => argv[++i];
@@ -64,6 +66,7 @@ function parseArgs(argv) {
     else if (argv[i] === '--sans-sante') args.sansSante = true;
     else if (argv[i] === '--jours-sante') args.joursSante = Number(next());
     else if (argv[i] === '--exiger-verrou') args.exigerVerrou = true;
+    else if (argv[i] === '--jetons') args.jetons = path.resolve(process.cwd(), next());
     else if (argv[i] === '--help') args.help = true;
   }
   // En mode publication, le fichier va dans public/ pour être servi par le site.
@@ -380,6 +383,26 @@ export function publishToGitHub(filePath) {
   console.log("Ouvre ensuite l'app sur ton téléphone, les activités arriveront seules.");
 }
 
+/* ---------- connexion ---------- */
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Garmin limite les connexions complètes (429), surtout depuis les serveurs de
+ * GitHub. Une limite passagère se lève souvent en quelques minutes : on retente
+ * une fois, après une pause, avant d'abandonner jusqu'au passage suivant.
+ */
+async function loginWithRetry(gc, pauseMs = 120_000) {
+  try {
+    await gc.login();
+  } catch (error) {
+    if (!/\(429\)/.test(String(error?.message ?? error))) throw error;
+    console.log(`Garmin limite les connexions (429), nouvel essai dans ${Math.round(pauseMs / 60000)} min...`);
+    await sleep(pauseMs);
+    await gc.login();
+  }
+}
+
 /* ---------- programme principal ---------- */
 
 async function main() {
@@ -394,6 +417,8 @@ async function main() {
         '  --days <n>      ne garder que les n derniers jours',
         '  --out <fichier> chemin du fichier de sortie',
         '  --exiger-verrou ne rien écrire dans public/ sans mot de passe posé',
+        '  --jetons <fichier> session Garmin chiffrée, gardée d\'un passage à l\'autre',
+        '                  (clé tirée de GARMIN_PASSWORD : pour la synchro automatique)',
         '',
         '  Pas, sommeil et poids (onglet Coach) :',
         '  --jours-sante <n>  nombre de jours à récupérer (14 par défaut)',
@@ -419,7 +444,14 @@ async function main() {
 
   // Un jeton en cache évite de refaire une connexion complète à chaque fois.
   let usedCachedToken = false;
-  if (fs.existsSync(TOKEN_DIR)) {
+  const saved = args.jetons ? openTokens(args.jetons, credentials.password) : null;
+  if (saved) {
+    gc.loadToken(saved.oauth1, saved.oauth2);
+    usedCachedToken = true;
+    console.log('Session Garmin du passage précédent réutilisée.');
+  } else if (args.jetons) {
+    console.log('Aucune session Garmin gardée : connexion complète.');
+  } else if (fs.existsSync(TOKEN_DIR)) {
     try {
       gc.loadTokenByFile(TOKEN_DIR);
       usedCachedToken = true;
@@ -431,7 +463,7 @@ async function main() {
 
   if (!usedCachedToken) {
     console.log('Connexion à Garmin Connect...');
-    await gc.login();
+    await loginWithRetry(gc);
     fs.mkdirSync(TOKEN_DIR, { recursive: true });
     gc.exportTokenToFile(TOKEN_DIR);
     console.log('Connecté, jeton mis en cache.');
@@ -447,7 +479,7 @@ async function main() {
     if (!usedCachedToken) throw error;
     console.log(`Jeton refusé (${cleanErrorMessage(error)}), nouvelle connexion...`);
     fs.rmSync(TOKEN_DIR, { recursive: true, force: true });
-    await gc.login();
+    await loginWithRetry(gc);
     fs.mkdirSync(TOKEN_DIR, { recursive: true });
     gc.exportTokenToFile(TOKEN_DIR);
     activities = await gc.getActivities(0, args.limit);
@@ -517,6 +549,12 @@ async function main() {
   if (verrou) await writeEncrypted(args.out, payload, verrou);
   else fs.writeFileSync(args.out, JSON.stringify(payload, null, 2), 'utf8');
 
+  // Garde la session (renouvelée si besoin pendant le passage) pour le suivant.
+  if (args.jetons) {
+    sealTokens(args.jetons, gc.exportToken(), credentials.password);
+    console.log('Session Garmin gardée, chiffrée, pour le prochain passage.');
+  }
+
   console.log('');
   console.log(`${runs.length} course(s) et ${workouts.length} séance(s) de musculation.`);
   if (daily.length > 0) {
@@ -553,7 +591,7 @@ async function main() {
 
   if (args.publish) {
     publishToGitHub(args.out);
-  } else {
+  } else if (!process.env.CI) {
     console.log("Importe-le dans l'app, onglet Course, bloc « Importer depuis Garmin ».");
     console.log('Ou relance avec --publish pour que l\'app les reçoive toute seule.');
   }
@@ -568,8 +606,14 @@ if (executedDirectly) main().catch((error) => {
   console.error('');
   console.error('Échec :', cleanErrorMessage(error));
   console.error('');
-  console.error('Pistes : mot de passe incorrect, double authentification activée sur le');
-  console.error('compte, ou Garmin a modifié sa procédure de connexion. Supprime le dossier');
-  console.error('.garmin-tokens et relance pour forcer une nouvelle connexion.');
+  if (/\(429\)/.test(String(error?.message ?? error))) {
+    console.error('Garmin limite les connexions : identifiants acceptés, mais trop de demandes.');
+    console.error('Rien à corriger, il suffit de réessayer plus tard. La synchro automatique');
+    console.error('retente toute seule au passage suivant.');
+  } else {
+    console.error('Pistes : mot de passe incorrect, double authentification activée sur le');
+    console.error('compte, ou Garmin a modifié sa procédure de connexion. Supprime le dossier');
+    console.error('.garmin-tokens et relance pour forcer une nouvelle connexion.');
+  }
   process.exit(1);
 });

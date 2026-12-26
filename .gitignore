@@ -15,3 +15,4 @@ garmin-export.json
 # (public/carnet-notes.json) est publiée, car l'app la lit en ligne.
 scripts/import/notes-telephone.txt
 scripts/import/rapport-conversion.txt
+.cache-garmin/
